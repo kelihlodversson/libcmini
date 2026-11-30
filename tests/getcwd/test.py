@@ -27,22 +27,30 @@ char *test_getcwd(char *, size_t);
 int errno;
 static long result, legacy_result;
 static const char *path = "\\DATA";
+static char *expected_destination;
+static short last_size;
 static unsigned sized_calls, legacy_calls;
 
 short Dgetdrv(void) { return 2; }
 
 long Dgetcwd(char *out, short drive, short size)
 {
-    assert(drive == 3 && size == 128);
+    assert(drive == 3 && size > 0);
+    if (expected_destination)
+        assert(out == expected_destination);
+    last_size = size;
     sized_calls++;
-    if (!result)
-        strcpy(out, path);
-    return result;
+    if (result)
+        return result;
+    if (strlen(path) >= (size_t)size)
+        return -64;
+    strcpy(out, path);
+    return 0;
 }
 
 long Dgetpath(char *out, short drive)
 {
-    assert(drive == 3);
+    assert(drive == 3 && out != expected_destination);
     legacy_calls++;
     if (!legacy_result)
         strcpy(out, path);
@@ -51,30 +59,47 @@ long Dgetpath(char *out, short drive)
 
 int main(void)
 {
-    char output[128];
+    char output[300], long_path[260];
     char *allocated;
+    unsigned calls;
 
+    expected_destination = output + 2;
     assert(test_getcwd(output, sizeof(output)) == output);
     assert(!strcmp(output, "C:\\DATA") && sized_calls == 1 && !legacy_calls);
+    assert(last_size == sizeof(output) - 2);
 
     result = -ENOSYS;
     path = "";
-    assert(test_getcwd(output, sizeof(output)) == output);
-    assert(!strcmp(output, "C:") && sized_calls == 2 && legacy_calls == 1);
+    assert(test_getcwd(output, 3) == output);
+    assert(!strcmp(output, "C:") && last_size == 1 && sized_calls == 2 && legacy_calls == 1);
     legacy_result = -46;
     assert(!test_getcwd(output, sizeof(output)) && errno == ENODEV);
     assert(sized_calls == 3 && legacy_calls == 2);
+    legacy_result = 0;
+    path = "\\DATA";
+    assert(!test_getcwd(output, 3) && errno == ERANGE);
+    assert(!strcmp(output, "C:") && sized_calls == 4 && legacy_calls == 3);
 
     result = -64;
     assert(!test_getcwd(output, sizeof(output)) && errno == ERANGE);
     result = -46;
+    expected_destination = NULL;
     assert(!test_getcwd(NULL, sizeof(output)) && errno == ENODEV);
-    assert(sized_calls == 5 && legacy_calls == 2);
+    assert(sized_calls == 6 && legacy_calls == 3);
 
     result = 0;
-    assert(!test_getcwd(output, 2) && errno == ERANGE);
+    assert(!test_getcwd(output, 2) && errno == ERANGE && sized_calls == 6);
+    memset(long_path, 'a', sizeof(long_path) - 1);
+    long_path[0] = '\\';
+    long_path[sizeof(long_path) - 1] = 0;
+    path = long_path;
+    expected_destination = output + 2;
+    assert(test_getcwd(output, sizeof(output)) == output && !strcmp(output + 2, path));
+    expected_destination = NULL;
+    calls = sized_calls;
     allocated = test_getcwd(NULL, 0);
-    assert(allocated && !strcmp(allocated, "C:"));
+    assert(allocated && !memcmp(allocated, "C:", 2) && !strcmp(allocated + 2, path));
+    assert(sized_calls > calls + 1 && legacy_calls == 3);
     free(allocated);
     return 0;
 }
