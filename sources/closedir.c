@@ -13,18 +13,13 @@
 #include <limits.h>
 #include <dirent.h>
 #include <errno.h>
-#include <mint/osbind.h>
 #include <mint/mintbind.h>
 #include "lib.h"
 
 
-/* Important note: the same comment for the status variable of
- * opendir/readdir under Metados applies also here.
- */
-
 int closedir(DIR *dirp)
 {
-    long r;
+    long r = 0;
 
     /* The GNU libc closedir returns gracefully if a NULL pointer is
        passed.  We follow here.  */
@@ -34,7 +29,12 @@ int closedir(DIR *dirp)
         return -1;
     }
 
-    free(dirp->dirname);
+#ifdef __m68k__
+    if (dirp->status != _DIRHANDLE) free(dirp->dirname);
+    else
+#endif
+        r = Dclosedir(dirp->handle);
     free(dirp);
-    return r;
+    if (r < 0) { __set_errno(-r); return -1; }
+    return 0;
 }

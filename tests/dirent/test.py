@@ -1,0 +1,67 @@
+"""Exercise both libcmini directory implementations with modeled GEMDOS calls."""
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[2]
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    (work / "mint").mkdir()
+    (work / "bits").mkdir()
+    (work / "bits/dirent.h").symlink_to(root / "include/bits/dirent.h")
+    (work / "mint/dossearch.h").symlink_to(root / "include/mint/dossearch.h")
+    (work / "mint/ostruct.h").write_text("""
+#pragma once
+#include <sys/cdefs.h>
+typedef struct { char reserved[21], dta_attribute; unsigned short dta_time,
+    dta_date; long dta_size; char dta_name[14]; } _DTA;
+#define FA_LABEL 8
+#define FA_DIR 16
+#define FA_CHANGED 32
+#define FA_RDONLY 1
+""")
+    (work / "dirent.h").write_text("""
+#pragma once
+#include <sys/types.h>
+#define _SYS_DIRENT_H 1
+#include <bits/dirent.h>
+#define d_ino d_fileno
+typedef struct __dirstream DIR;
+DIR *opendir(const char *);
+struct dirent *readdir(DIR *);
+void rewinddir(DIR *);
+int closedir(DIR *);
+""")
+    (work / "errno.h").write_text((root / "include/errno.h").read_text().replace(
+        "extern int errno;", "extern int test_errno;\n#define errno test_errno"))
+    (work / "mint/mintbind.h").write_text("""
+#pragma once
+#include <mint/ostruct.h>
+typedef struct { int st_attr; long st_size;
+    struct { union { struct { unsigned short time, date; } d; } u; } st_mtim;
+} XATTR;
+long Fsfirst(const char *, short); long Fsnext(void);
+_DTA *Fgetdta(void); void Fsetdta(_DTA *); int Dgetdrv(void);
+long Dgetpath(char *, short); long Pgetpid(void);
+long Dopendir(const char *, short); long Dreaddir(short, long, void *);
+long Drewinddir(long); long Dclosedir(long);
+long Dxreaddir(short, long, char *, XATTR *, long *);
+long Dreadlabel(const char *, char *, short);
+""")
+    for classic in (False, True):
+        sources = ["opendir", "readdir", "rewinddi", "closedir"]
+        if not classic:
+            sources += ["dossearch", "fsfirst"]
+        flags = ["-D__m68k__"] if classic else []
+        # Keep sanitizer/runtime directory access on the host C library.
+        flags += [f"-D{name}=test_{name}" for name in
+                  ("opendir", "readdir", "rewinddir", "closedir")]
+        exe = work / "test"
+        subprocess.run([*shlex.split(os.environ.get("HOSTCC", "cc")), "-std=gnu99",
+                        "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", tmp,
+                        *(root / f"sources/{name}.c" for name in sources),
+                        root / "tests/dirent/search.c", "-o", exe], check=True)
+        subprocess.run([exe], check=True)
+print("Directory handles, m68k legacy fallback and DTA compatibility: PASS")

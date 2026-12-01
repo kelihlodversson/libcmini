@@ -6,6 +6,7 @@
  * Written by Eric R. Smith and placed in the public domain
  */
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
@@ -17,90 +18,72 @@
 #include "lib.h"
 
 
-/* Important note: Metados can have opendir for some device and do not
- * have it for others, so there is no point in having a status variable
- * saying there is an opendir call. Check this every time.
- */
-
-/* a new value for DIR->status, to indicate that the file system is not
- * case sensitive.
- */
-#define _NO_CASE  8
-
-DIR *opendir(const char *uname)
+#ifdef __m68k__
+/* Resolve the fallback pattern once so rewinddir survives a change of cwd. */
+static long legacy_open(DIR *d, const char *path)
 {
-    DIR *d;
-    long r;
-    _DTA *olddta;
-    char namebuf[PATH_MAX];
-    char dirpath[PATH_MAX];
+    char cwd[PATH_MAX];
+    const char *rest = path;
+    size_t len;
     char *p;
-    char *name;
-
-    strcpy(namebuf, uname);
-    name = namebuf;
-
-    d = malloc(sizeof(DIR));
-    if (!d)
-        return NULL;
-
-    d->handle = 0xff000000L;  /* indicate that the handle is invalid */
-
-    /* TOS emulation routines */
-
-    p = name;
-    if (p)
-    {
-        /* find the end of the string */
-        for (p = name; *p; p++)
-            if (*p == '/')
-                *p = '\\';
-
-        /* make sure the string ends in '\' */
-		if ( (p != name) && (*(p-1) != '\\') )
-        {
-            *p++ = '\\';
-        }
-    
+    int drive;
+    long r;
+    _DTA *saved;
+    if (*rest && rest[1] == ':') {
+        drive = toupper((unsigned char)*rest) - 'A';
+        if (drive < 0 || drive >= 26) return -ENODEV;
+        rest += 2;
+    } else {
+        drive = Dgetdrv();
     }
-
+    cwd[0] = 0;
+    if (*rest != '/' && *rest != '\\') {
+        r = Dgetpath(cwd, drive + 1);
+        if (r < 0) return r;
+    }
+    len = strlen(cwd) + strlen(rest) + 10;
+    d->dirname = malloc(len);
+    if (!d->dirname) return -ENOMEM;
+    p = d->dirname;
+    *p++ = 'A' + drive;
+    *p++ = ':';
+    strcpy(p, cwd);
+    p += strlen(p);
+    if (*rest != '/' && *rest != '\\') *p++ = '\\';
+    while (*rest) {
+        *p++ = *rest == '/' ? '\\' : *rest;
+        rest++;
+    }
+    if (p[-1] != '\\') *p++ = '\\';
     strcpy(p, "*.*");
-    olddta = Fgetdta();
-    Fsetdta(&(d->dta));
-    r = Fsfirst(name, 0x17);
-    Fsetdta(olddta);
+    saved = Fgetdta();
+    Fsetdta(&d->dta);
+    r = Fsfirst(d->dirname, 0x17);
+    Fsetdta(saved);
+    d->status = r == 0 ? _STARTSEARCH : _NMFILE;
+    return r == -ENOENT ? 0 : r;
+}
+#endif
 
-    if (r == 0)
-    {
-        d->status = _STARTSEARCH;
-    } else if (r == -ENOENT)
-    {
-        d->status = _NMFILE;
-    } else
-    {
-        free(d);
-        __set_errno(-r);
-        return NULL;
+DIR *opendir(const char *path)
+{
+    DIR *d = calloc(1, sizeof(*d));
+    long r;
+    if (!d) return NULL;
+    r = Dopendir(path, 0);
+    if ((unsigned long)r < 0xff000000UL) {
+        d->handle = r;
+        d->status = _DIRHANDLE;
+        return d;
     }
-    d->buf.d_off = 0;
-
-    /* for rewinddir: if necessary, build a relative path */
-    if (name[1] == ':')   /* absolute path, no problem */
-    {
-        dirpath[0] = 0;
-    } else
-    {
-        dirpath[0] = Dgetdrv() + 'A';
-        dirpath[1] = ':';
-        dirpath[2] = 0;
-        if (*name != '\\')
-            (void)Dgetpath(dirpath + 2, 0);
+#ifdef __m68k__
+    if (r == -ENOSYS) {
+        r = legacy_open(d, path);
+        if (r == 0) return d;
+        free(d->dirname);
     }
-    d->dirname = malloc(strlen(dirpath) + strlen(name) + 1);
-    if (d->dirname)
-    {
-        strcpy(d->dirname, dirpath);
-        strcat(d->dirname, name);
-    }
-    return d;
+#endif
+    free(d);
+    __set_errno(-r);
+    return NULL;
 }

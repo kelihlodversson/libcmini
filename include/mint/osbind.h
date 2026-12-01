@@ -183,10 +183,15 @@ long __libc_pexec(short mode, const char *prog, const char *tail, const char *en
 long Pexecve(short mode, const char *path, char *const argv[], char *const envp[]);
 #define	       Pterm(rv)					       \
        (void)trap_1_ww((short)(0x4C),(short)(rv))
+#ifndef __m68k__
+long Fsfirst(const char *filespec, short attr);
+long Fsnext(void);
+#else
 #define	       Fsfirst(filespec,attr)				       \
        (long)trap_1_wlw((short)(0x4E),(long)(filespec),(short)(attr))
 #define	       Fsnext()						       \
        (long)trap_1_w((short)(0x4F))
+#endif
 #define	       Frename(zero,old,new)				       \
        (short)trap_1_wwll((short)(0x56),(short)(zero),	       \
 			  (long)(old),(long)(new))

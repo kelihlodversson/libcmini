@@ -16,6 +16,13 @@ jobs:
       - run: python3 tests/getcwd/test.py
       - run: HOSTCC='cc -fsanitize=address,undefined -fno-pie -no-pie' python3 tests/getcwd/test.py
 
+  directory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/dirent/test.py
+      - run: HOSTCC='cc -fsanitize=address,undefined -fno-pie -no-pie' python3 tests/dirent/test.py
+
   pexecve:
     runs-on: ubuntu-latest
     steps:
