@@ -2,7 +2,7 @@
 # Existing compilers only; compilation/disassembly is not native execution.
 set -eu
 cd "$(dirname "$0")/../.."
-work=$(mktemp -d "${TMPDIR:-/tmp}/libcmini-exit-abi.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/pt-libc-exit-abi.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 if command -v m68k-atari-mintelf-gcc >/dev/null 2>&1; then
     for flags in '' '-mshort' '-mfastcall' '-mshort -mfastcall'; do

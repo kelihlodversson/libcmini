@@ -12,7 +12,7 @@
 #include "ACCTEST.H"
 #include "ACCTEST.RSH"
 
-static char acc_name[] = "  libcmini Accessory ";
+static char acc_name[] = "  pt/libc Accessory ";
 extern short _app;
 
 static short app_id;

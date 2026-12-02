@@ -34,7 +34,7 @@ endif
 DEPEND=depend
 
 INCLUDE=-I../../include -nostdlib
-LIBS=-lcmini -nostdlib -lgcc -lcmini
+LIBS=-lc -nostdlib -lgcc -lc
 
 CC=$(CROSSBINDIR)gcc
 STRIP=$(CROSSBINDIR)strip

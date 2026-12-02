@@ -1,4 +1,4 @@
-"""Exercise both libcmini directory implementations with modeled GEMDOS calls."""
+"""Exercise both pt/libc directory implementations with modeled GEMDOS calls."""
 import os
 from pathlib import Path
 import shlex
