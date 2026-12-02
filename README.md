@@ -196,6 +196,18 @@ VERBOSE=yes make ONLY_68K=yes PREFIX=/opt/libcmini install
 ```
 The `STDIO_MAP_NEWLINE` option is only relevant at compile time, so this was left out.
 
+## Directory searches
+
+`opendir`, `readdir`, `rewinddir` and `closedir` use MiNT directory handles.
+The stream returns the filesystem's directory index and long filename in normal
+mode. On m68k, an OS that returns EINVFN for Dopendir uses classic
+Fsfirst/Fsnext instead. Other open errors are reported through errno.
+
+On ARM and x32, existing source can call Fsfirst/Fsnext from `<mint/osbind.h>`.
+Each search uses the current DTA, returns short aliases and DOS metadata, and
+releases the directory on replacement or exhaustion. Emulators can explicitly
+own and close a cursor using `<mint/dossearch.h>`, including on guest exit.
+
 ## Contribution
 
 Contributions are always welcome.

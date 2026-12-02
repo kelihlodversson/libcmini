@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the x32 Getcookie path with a mocked Ssystem, using the host CC."""
+"""Exercise ARM and x32 cookie lookup with a mocked Ssystem."""
 from pathlib import Path
 import os
 import shlex
@@ -50,10 +50,16 @@ int main(void)
     return 0;
 }
 ''')
-    executable = work / "test"
-    subprocess.run(shlex.split(os.environ.get("HOSTCC", "cc")) + [
-        "-Wall", "-Wextra", "-Werror", "-D__x86_64__", "-I" + str(work),
-        str(root / "sources/getcook.c"), str(harness), "-o", str(executable),
-    ], check=True)
-    subprocess.run([str(executable)], check=True)
-print("Getcookie: 7 cases passed")
+    cc = shlex.split(os.environ.get("HOSTCC", "cc")) + [
+        "-Wall", "-Wextra", "-Werror", "-I" + str(work),
+    ]
+    for arch in ("__arm__", "__x86_64__"):
+        # Select the guest binding only when compiling libcmini. The harness
+        # uses the host's system headers and must keep its native macros.
+        obj = work / "getcook.o"
+        subprocess.run(cc + ["-U__x86_64__", "-U__arm__", "-D" + arch, "-c",
+                             str(root / "sources/getcook.c"), "-o", str(obj)], check=True)
+        executable = work / "test"
+        subprocess.run(cc + [str(obj), str(harness), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+print("Getcookie: 7 cases passed on each of ARM and x32")

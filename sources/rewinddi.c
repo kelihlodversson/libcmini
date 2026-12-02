@@ -16,31 +16,35 @@
 
 #include "lib.h"
 
-/* See the comment in opendir.c/readdir.c for the use (or better non-use)
- * of a status variable for the system call being implemented.
- */
-
 void rewinddir(DIR *dirp)
 {
     long r;
+#ifdef __m68k__
     _DTA *olddta;
+    if (dirp->status != _DIRHANDLE) {
 
-    /* I wish POSIX had allowed an error to occur here! */
-    if (!dirp->dirname)
-    {
-        return;
-    }
+        /* I wish POSIX had allowed an error to occur here! */
+        if (!dirp->dirname)
+        {
+            return;
+        }
 
-    olddta = Fgetdta();
-    Fsetdta(&(dirp->dta));
-    r = Fsfirst(dirp->dirname, 0x17);
-    Fsetdta(olddta);
-    if (r == 0)
-    {
-        dirp->status = _STARTSEARCH;
+        olddta = Fgetdta();
+        Fsetdta(&(dirp->dta));
+        r = Fsfirst(dirp->dirname, 0x17);
+        Fsetdta(olddta);
+        if (r == 0)
+        {
+            dirp->status = _STARTSEARCH;
+        } else
+        {
+            dirp->status = _NMFILE;
+        }
     } else
+#endif
     {
-        dirp->status = _NMFILE;
+        r = Drewinddir(dirp->handle);
+        if (r < 0) { __set_errno(-r); return; }
     }
     dirp->buf.d_off = 0;
 }

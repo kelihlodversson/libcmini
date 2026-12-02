@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 #ifndef NAME_MAX
-# define NAME_MAX 255
+# define NAME_MAX (255 * 3) /* UTF-8 bytes for 255 UTF-16 code units */
 #endif
 
 struct dirent {
@@ -26,6 +26,7 @@ struct dirent {
 
 struct __dirstream {
 	short	status;		/* status of the search so far: */
+#define _DIRHANDLE      3       /* native directory stream */
 #define _INSEARCH	0	/* need to call Fsnext for a new entry */
 #define _STARTSEARCH	1	/* Fsfirst called once, successfully */
 #define _NMFILE		2	/* no more files in directory */
