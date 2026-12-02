@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run(
             [*shlex.split(os.getenv("HOSTCC", "cc")), "-Wall", "-Wextra", "-Werror",
              "-I", directory, "-idirafter", ROOT / "include", f"-D{arch}",
-             "-Dexecve=libcmini_execve", ROOT / "sources/pexecve.c",
+             "-Dexecve=pt_libc_execve", ROOT / "sources/pexecve.c",
              ROOT / "sources/pexec_compat.c", ROOT / "tests/pexecve/test.c", "-o", program],
             check=True,
         )

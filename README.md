@@ -1,20 +1,12 @@
-[![Build Status](https://github.com/freemint/libcmini/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/freemint/libcmini/actions) 
+# pt/libc
 
-* Latest snapshot: [Download (mint)](https://atari.joska.no/snapshots/libcmini/libcmini-mint-latest.tar.bz2)
-* Latest snapshot: [Download (mintelf)](https://atari.joska.no/snapshots/libcmini/libcmini-mintelf-latest.tar.bz2)
-* [Archive](https://atari.joska.no/snapshots/libcmini/)
-
-# libcmini
-
-libcmini aims to be a small-footprint C library for the m68k-atari-mint (cross) toolchain, similar to the C library
-Pure-C came with. Many GEM programs do not need full MiNT support and only a handful of C library functions.
+pt/libc is the small-footprint C library for pTOS on m68k, ARM and x32. It builds on [FreeMiNT libcmini](https://github.com/freemint/libcmini). The static library is installed as `libc.a` and linked with `-lc`.
 
 By default, gcc compiled programs on the Atari ST platform link to mintlib. Mintlib aims to implement all POSIX
 functionality to make porting Unix/Linux programs easier (which is a very good thing to have). For small GEM-based
 programs, this comes with a drawback, however: program size gets huge due to the underlying UNIX compatibility layer.
 
-For programs that don't need this, libcmini tries to provide an alternative. It's far from finished, but already quite 
-usable.
+For smaller GEM-based programs, pt/libc provides a compact alternative.
 
 ## Example
 This small program
@@ -34,13 +26,13 @@ compiled with the standard m68k-atari-mint toolchain
 m68k-atari-mint-gcc -o hello.tos -s hello.c 
 ```
 
-results in a binary size of 118220 bytes. Huge. The same thing compiled with libcmini:
+results in a binary size of 118220 bytes. Huge. The same thing compiled with pt/libc:
 
 ```
-m68k-atari-mint-gcc -nostdlib $LIBCMINI/crt0.o hello.c -o hello.tos -s -L$LIBCMINI -lcmini -lgcc
+m68k-atari-mint-gcc -nostdlib $PT_LIBC/crt0.o hello.c -o hello.tos -s -L$PT_LIBC -lc -lgcc
 ```
 (note that - since we compile with -nostdlib - you have to add the gcc runtime support library libgcc.a to your command line for the processors that need it.
-Sometimes you will have to specify ` -lgcc -lcmini -lgcc` to avoid 'undefined reference' error messages.)
+Sometimes you will have to specify ` -lgcc -lc -lgcc` to avoid 'undefined reference' error messages.)
 
 creates a binary with 11794 bytes. About a tenth of the size.
 
@@ -50,7 +42,7 @@ above for a different architecture, you have to explicitly add the
 correct sub-directory:
 
 ```
-m68k-atari-mint-gcc -nostdlib -mcpu=5475 $LIBCMINI/crt0.o hello.c -o hello.tos -s -L$LIBCMINI/m5475 -lcmini -lgcc
+m68k-atari-mint-gcc -nostdlib -mcpu=5475 $PT_LIBC/crt0.o hello.c -o hello.tos -s -L$PT_LIBC/m5475 -lc -lgcc
 ```
 
 Same applies if you are using any other switch that requires a
@@ -58,12 +50,12 @@ different library version, like --mshort and --mfastcall.
 
 ## Binary Releases Downloads
 
-binary releases (in tar.gz format) can be downloaded from here: https://github.com/freemint/libcmini/releases
+binary releases (in tar.gz format) can be downloaded from here: https://github.com/kelihlodversson/pt-libc/releases
 source is also available there.
 
-## What's that libcmini.creator stuff about?
+## What's that pt-libc.creator stuff about?
 
-I'm using the QtCreator IDE for my Atari cross development work (most of the time, if I'm not in vi mode). The `libcmini.config`, `libcmini.creator`, `libcmini.files` and `libcmini.includes` files are used by QtCreator to keep track of the project.
+I'm using the QtCreator IDE for my Atari cross development work (most of the time, if I'm not in vi mode). The `pt-libc.config`, `pt-libc.creator`, `pt-libc.files` and `pt-libc.includes` files are used by QtCreator to keep track of the project.
 If you are not using QtCreator (I would recommend it since it adds a few nice features to Atari cross development), just ignore these files.
 
 ## Fastcall?
@@ -80,7 +72,7 @@ a2 is not used for passing arguments, but is considered clobbered, this allows a
 The result is faster code execution, and slightly smaller memory footprint. Especially when used in combination with -mshort to 
 avoid library calls for most integer operations.
 
-With -mfastcall libcmini itself is 3% smaller binary, and the tests/bench test executes 20% faster. 
+With -mfastcall pt/libc itself is 3% smaller binary, and the tests/bench test executes 20% faster.
 
 ## Compilation
 
@@ -114,9 +106,9 @@ VERBOSE=yes make ONLY_68K=yes STDIO_MAP_NEWLINE=N
 
 ### ARM / pTOS
 
-`make ptos_arm_defconfig && make` builds `libcmini.a`/`libiiomini.a`/`crt0.o`/`minicrt0.o` for [pTOS](https://github.com/kelihlodversson/pTOS) on ARM, using the `arm-none-eabi-` cross toolchain (Ubuntu/Debian package it as `gcc-arm-none-eabi`). Unlike the m68k targets there's no multilib fan-out, so the outputs land directly under `build/` rather than in a per-variant subdirectory.
+`make ptos_arm_defconfig && make` builds `libc.a`/`libiiomini.a`/`crt0.o`/`minicrt0.o` for [pTOS](https://github.com/kelihlodversson/pTOS) on ARM, using the `arm-none-eabi-` cross toolchain (Ubuntu/Debian package it as `gcc-arm-none-eabi`). Unlike the m68k targets there's no multilib fan-out, so the outputs land directly under `build/` rather than in a per-variant subdirectory.
 
-The ARM port is functionally complete — GEMDOS/BIOS/XBIOS bindings (including the handful of calls needing more than 4 arguments — `Rwabs`/`Lrwabs`, `Floprd`/`Flopwr`/`Flopfmt`/`Flopver`, `Rsconf` — which pass a pointer to a packed argument struct instead), `crt0`, `setjmp`/`longjmp`, etc. — but one thing is still open, tracked in [issue #1](https://github.com/kelihlodversson/libcmini/issues/1):
+The ARM port is functionally complete — GEMDOS/BIOS/XBIOS bindings (including the handful of calls needing more than 4 arguments — `Rwabs`/`Lrwabs`, `Floprd`/`Flopwr`/`Flopfmt`/`Flopver`, `Rsconf` — which pass a pointer to a packed argument struct instead), `crt0`, `setjmp`/`longjmp`, etc. — but one thing is still open, tracked in [issue #1](https://github.com/kelihlodversson/pt-libc/issues/1):
 
   * The port hasn't been tested end to end against a running pTOS yet — only built with the real toolchain and, where practical, exercised in isolation under `qemu-arm`.
 
@@ -143,7 +135,7 @@ blocks exceeding the legacy limit return ERANGE. Support for the selected
 mode depends on the legacy kernel.
 
 On ARM and x32, existing `Pexec(mode, path, tail, env)` source can use
-pathname modes 0, 100 and 200. libcmini translates counted tails and
+pathname modes 0, 100 and 200. pt/libc translates counted tails and
 extended `ARGV=` blocks to `Pexecve` vectors. A NULL environment inherits
 the caller's current `environ`. Staged basepage modes return EINVFN.
 
@@ -166,7 +158,7 @@ accessory entry convention.
 ## Installation
 
 The basic installation command is `make install`. The default install
-location is `/usr`, i.e. `/usr/include` and `/usr/lib`. `make install`
+prefix is `/usr/local/pt-libc/<compiler-target>`, with headers in `include` and target archives in `lib`. `make install`
 should basically get the same options as used for the compilation if
 some architectures were omitted, otherwise it will regenerate the
 missing ones.
@@ -177,7 +169,7 @@ The installation destination can be specified with either the `PREFIX*` options 
 only one copy of the include files are installed. Default is `$PREFIX/include`.
   * `PREFIX_FOR_LIB=<dir>` - Directory for the library files. Default is `$PREFIX/lib`.
   * `PREFIX_FOR_STARTUP=<dir>` - Directory for the startup file (`crt0.o`). Default is `$PREFIX/lib`.
-  * `DESTDIR=<dir` - Installs the include files in `$(DESTDIR)/usr/include` and the library and startup file in
+  * `DESTDIR=<dir>` - Installs the include files in `$(DESTDIR)/usr/include` and the library and startup file in
     `$(DESTDIR)/usr/lib`.
 
 The `DESTDIR` and `PREFIX*` options cannot be used together. They can also be given as environment variables.
@@ -192,7 +184,7 @@ This all works the same whether the build was configured via `make <name>_defcon
 Example `make install` command corresponding to the above compile command:
 
 ```
-VERBOSE=yes make ONLY_68K=yes PREFIX=/opt/libcmini install
+VERBOSE=yes make ONLY_68K=yes PREFIX=/opt/pt-libc install
 ```
 The `STDIO_MAP_NEWLINE` option is only relevant at compile time, so this was left out.
 

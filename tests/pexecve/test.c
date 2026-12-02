@@ -3,7 +3,7 @@
 #include <mint/osbind.h>
 #include <string.h>
 
-int libcmini_execve(const char *path, char *const argv[], char *const envp[]);
+int pt_libc_execve(const char *path, char *const argv[], char *const envp[]);
 
 static int native_calls, legacy_calls;
 static long native_result;
@@ -144,13 +144,13 @@ int main(void)
     assert(Pexecve(100, path, argv, envp) == -64 && legacy_calls == 1);
     envp[1] = "FLAG=";
     expected_mode = 200;
-    assert(libcmini_execve(path, argv, envp) == -1 && errno == EFAULT && legacy_calls == 2);
+    assert(pt_libc_execve(path, argv, envp) == -1 && errno == EFAULT && legacy_calls == 2);
 #else
     assert(Pexecve(100, path, argv, envp) == -32 && !legacy_calls);
 #endif
     expected_mode = 200;
     native_result = -64;
-    assert(libcmini_execve(path, argv, envp) == -1 && errno == ERANGE);
+    assert(pt_libc_execve(path, argv, envp) == -1 && errno == ERANGE);
 #ifndef __m68k__
     test_legacy_wrapper(path);
 #endif

@@ -21,7 +21,7 @@ MFASTCALL =
 endif
 
 INCLUDE=-I../../include
-LIBS=-nostdlib -L$(LIBDIR) -lcmini -lgcc -lcmini
+LIBS=-nostdlib -L$(LIBDIR) -lc -lgcc -lc
 OBJS=stdiotst.o
 CFLAGS=\
 	-mcpu=68000 $(MFASTCALL) \
@@ -32,7 +32,7 @@ CFLAGS=\
 
 all: $(APP)
 
-$(APP): $(LIBDIR)/libcmini.a $(OBJS)
+$(APP): $(LIBDIR)/libc.a $(OBJS)
 	$(Q)echo "CC $(@)"
 	$(Q)$(CC) ../../build/objs/crt0.o -o $(APP) $(OBJS) $(CFLAGS) $(LIBS) -s
 

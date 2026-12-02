@@ -109,7 +109,7 @@ CSRCS= $(wildcard $(SRCDIR)/*.c)
 # sources/purec/*.s (memmove, via memcpy.c's memmove alias below) --
 # neither of which exists for ARM or x86_64. Pull them in for ARM/x86_64:
 # adding them unconditionally would duplicate-define memset against
-# arch/m68k/memset.S for m68k builds. See kelihlodversson/libcmini#5 --
+# arch/m68k/memset.S for m68k builds. See kelihlodversson/pt-libc#5 --
 # these were the first real symbols an actual GEMDOS ARM binary
 # (pTOS's standalone emucon2.tos) needed at link time that toolchain-only
 # verification (#2) never exercised.
@@ -159,7 +159,7 @@ OBJS=$(COBJS) $(AOBJS)
 
 IIO_OBJS = doprnt.o $(filter %printf.o, $(patsubst %,../%,$(OBJS)))
 
-LIBC=libcmini.a
+LIBC=libc.a
 LIBIIO=libiiomini.a
 
 LIBS=$(patsubst %,%/$(LIBC),$(LIBDIRS))
@@ -180,8 +180,8 @@ dirs::
 
 startups: $(STARTUPS)
 
-ifeq (,$(filter $(ONLY_68K),Y yes y)$(filter $(ARCH_ARM),Y yes y))
-tests:
+ifeq (,$(filter $(ONLY_68K),Y yes y)$(filter $(ARCH_ARM),Y yes y)$(filter $(ARCH_X86_64),Y yes y))
+tests: libs startups
 	$(Q)echo make tests
 	$(Q)for i in $(TESTS); do if test -e tests/$$i/Makefile ; then $(MAKE) -C tests/$$i COMPILE_ELF=$(COMPILE_ELF) || { exit 1;} fi; done;
 else
@@ -261,14 +261,14 @@ $(foreach DIR,$(LIBDIRS),$(eval $(call ARC_TEMPLATE,$(DIR))))
 .PHONY: release
 release: all
 	RELEASETAG=$$(git tag --contains | sed -e 's/v//' | sed -e 's/ //g') ;\
-    RELEASEDIR=libcmini-$$RELEASETAG ;\
+    RELEASEDIR=pt-libc-$$RELEASETAG ;\
 	if [ "x$$RELEASETAG" != "x" ] ; then\
 	    mkdir -p $$RELEASEDIR/lib ;\
 	    cp -r include $$RELEASEDIR ;\
 	    for i in $(MULTILIBDIRS); do \
 		    mkdir -p $$RELEASEDIR/lib/$$i ;\
-	        cp $(BUILDDIR)/$$i/libcmini.a $$RELEASEDIR/lib/$$i ;\
-	        cp $(BUILDDIR)/$$i/crt0.o $$RELEASEDIR/lib/$$i ;\
+	        cp $(BUILDDIR)/$$i/$(LIBC) $$RELEASEDIR/lib/$$i ;\
+	        cp $(BUILDDIR)/$$i/objs/crt0.o $$RELEASEDIR/lib/$$i ;\
 	    done ;\
 		chown -R 0:0 $$RELEASEDIR/* ;\
 		tar -C $$RELEASEDIR -cvzf $$RELEASEDIR.tar.gz . ;\
@@ -285,9 +285,6 @@ printvars:
 
 install: all
 
-ifeq (,$(PREFIX))
-PREFIX =
-endif
 ifeq (,$(PREFIX_FOR_INCLUDE))
 PREFIX_FOR_INCLUDE =
 endif
@@ -314,9 +311,10 @@ ifneq (,$(PREFIX)$(PREFIX_FOR_INCLUDE)$(PREFIX_FOR_LIB)$(PREFIX_FOR_STARTUP))
 		endif
 	endif
 else
-	PREFIX_FOR_INCLUDE = $(DESTDIR)/usr/include
-	PREFIX_FOR_LIB = $(DESTDIR)/usr/lib
-	PREFIX_FOR_STARTUP = $(DESTDIR)/usr/lib
+	INSTALL_PREFIX = $(if $(strip $(DESTDIR)),$(DESTDIR)/usr,/usr/local/pt-libc/$(patsubst %-,%,$(notdir $(CROSSPREFIX))))
+	PREFIX_FOR_INCLUDE = $(INSTALL_PREFIX)/include
+	PREFIX_FOR_LIB = $(INSTALL_PREFIX)/lib
+	PREFIX_FOR_STARTUP = $(INSTALL_PREFIX)/lib
 endif
 
 ifneq (,$(PREFIX_FOR_INCLUDE))
@@ -328,7 +326,7 @@ endif
 
 ifneq (,$(PREFIX_FOR_LIB))
 install : install-libs
-install-libs:
+install-libs: libs
 	@for i in $(MULTILIBDIRS); do \
 		mkdir -pv $(PREFIX_FOR_LIB)/$$i; \
 		cp -av $(BUILDDIR)/$$i/$(LIBC) $(BUILDDIR)/$$i/$(LIBIIO) $(PREFIX_FOR_LIB)/$$i; \
@@ -337,7 +335,7 @@ endif
 
 ifneq (,$(PREFIX_FOR_STARTUP))
 install : install-startup
-install-startup:
+install-startup: startups
 ifneq (,$(filter $(COMPILE_ELF),Y yes y))
 	# the startup code is identical in all cases,
 	# but for ELF we still have to install separate versions,
