@@ -4,18 +4,17 @@ pt/libc is a small C library for GEMDOS programs on m68k, ARM and x32. It provid
 
 If you are migrating from libcmini, change the archive name from `libcmini.a` to `libc.a` and the linker option from `-lcmini` to `-lc`. The maintained repository is [kelihlodversson/pt-libc](https://github.com/kelihlodversson/pt-libc). A shared `libc.so` is planned.
 
-## Choose a target
+## Build prerequisites
 
-Install GNU Make, Python 3 with `kconfiglib`, and the target GCC and binutils. Put the cross-toolchain's `bin` directory on your `PATH`. The [pTOS SDK](https://github.com/kelihlodversson/pTOS-toolchain) provides the three pTOS cross-toolchains below.
+Use **pTOS-toolchain** to build pt/libc. Install the SDK for your target, plus GNU Make and Python 3 with `kconfiglib`. The SDK supplies GCC and binutils. [pTOS-toolchain installation instructions](https://github.com/kelihlodversson/pTOS-toolchain#getting-started)
 
-| Target | Make preset | Default compiler prefix | pTOS SDK prefix |
-| --- | --- | --- | --- |
-| m68k Atari/MiNT, classic a.out toolchain | `mint_defconfig` | `m68k-atari-mint-` | — |
-| m68k Atari/MiNT or pTOS, ELF toolchain | `mintelf_defconfig` | `m68k-atari-mintelf-` | `m68k-unknown-ptos-prgelf-` |
-| ARM pTOS, hard-float ABI | `ptos_arm_defconfig` | `arm-none-eabi-` | `arm-unknown-ptos-elf-` |
-| x32 pTOS, 32-bit pointers and longs in x86-64 mode | `ptos_x86_64_defconfig` | `x86_64-linux-gnux32-` | `x86_64-unknown-ptos-elfx32-` |
+| pTOS target | Make preset | SDK compiler prefix (`CROSSPREFIX`) |
+| --- | --- | --- |
+| m68k | `mintelf_defconfig` | `m68k-unknown-ptos-prgelf-` |
+| ARM, hard-float ABI | `ptos_arm_defconfig` | `arm-unknown-ptos-elf-` |
+| x32, 32-bit pointers and longs in x86-64 mode | `ptos_x86_64_defconfig` | `x86_64-unknown-ptos-elfx32-` |
 
-Use a separate checkout for each target you build side by side. Make stores the active configuration and generated headers in the source tree. Pass the same `CROSSPREFIX` to each Make invocation when using an SDK prefix.
+Pass the preset's SDK prefix as `CROSSPREFIX` on every Make command. Use a separate checkout for each target you build side by side because Make stores the active configuration and generated headers in the source tree.
 
 ## Build and link an x32 application
 
@@ -23,6 +22,7 @@ From a clean checkout, select x32 and stage the headers, libraries and startup o
 
 ```sh
 cross=x86_64-unknown-ptos-elfx32-
+"${cross}gcc" -dumpmachine
 make CROSSPREFIX="$cross" ptos_x86_64_defconfig
 make -j4 CROSSPREFIX="$cross" DESTDIR="$PWD/stage" install-include install-libs install-startup
 ```
@@ -52,9 +52,9 @@ The result is a static pTOS x32 executable. To build for ARM or m68k, select its
 
 ## Configuration and installation
 
-- Use `make menuconfig` after selecting a preset to adjust options such as `STDIO_MAP_NEWLINE` for DOS-style console line endings. The build also accepts flat Make variables such as `ONLY_68K=Y` and `VERBOSE=Y`.
+- Use `make CROSSPREFIX="$cross" menuconfig` after selecting a preset to adjust options such as `STDIO_MAP_NEWLINE` for DOS-style console line endings. The build also accepts flat Make variables such as `ONLY_68K=Y` and `VERBOSE=Y`.
 - On m68k, `ONLY_68K=Y` builds the compiler's default variant. The full build can include CPU, ColdFire, soft-float, `-mshort` and `-mfastcall` variants supported by the toolchain. When linking against a staged installation, run the target GCC with the application's flags and `-print-multi-directory` to find the matching library subdirectory. For the m68k ELF toolchain, take the startup object from that subdirectory as well.
-- `make install` defaults to `/usr/local/pt-libc/<compiler-target>`. Use `PREFIX=/your/path` for a custom prefix, or `DESTDIR=/your/stage` for a package tree with `usr/include` and `usr/lib`. Use one layout per invocation and pass the same target options used to build the library.
+- The default installation prefix is `/usr/local/pt-libc/<compiler-target>`. Use `PREFIX=/your/path` for a custom prefix, or `DESTDIR=/your/stage` for a package tree with `usr/include` and `usr/lib`. Use one layout per invocation and pass the same target options used to build the library.
 - The build also produces `libiiomini.a` for applications that use integer-only formatted output.
 
 ## Runtime conventions
@@ -91,4 +91,4 @@ for suite in dirent exit fpoll_time64 getcookie getcwd pexecve; do
 done
 ```
 
-With the relevant cross-compilers installed, `sh tests/exit/test-abi.sh` also checks the target ABI builds. Please use four spaces for indentation in new C code and remove trailing whitespace. See the [license](LICENSE.txt).
+Please use four spaces for indentation in new C code and remove trailing whitespace. See the [license](LICENSE.txt).
