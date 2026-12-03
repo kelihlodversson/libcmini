@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <limits.h>
 #include <mint/mintbind.h>
-#include <mint/poll.h>
+#include <mint/cmpt.h>
 #include <stddef.h>
 
 static int calls, response;
@@ -47,41 +47,47 @@ int main(void)
     assert(Fpoll_time64(NULL, 0, -2) == 0);
     assert(timeout_bits == UINT64_MAX - 1 && calls == 3);
 
-#if !defined(__m68k__)
+#if defined(__m68k__)
+    /* The historical public names are raw traps on this target. */
+#define TEST_POLL cmpt_fpoll
+#define TEST_SELECT cmpt_fselect
+#else
+#define TEST_POLL Fpoll
+#define TEST_SELECT Fselect
+#endif
     {
         uint32_t read_mask = 1U << 5, write_mask = read_mask, except_mask = UINT32_C(1) << 31;
 
-        assert(Fpoll(NULL, 0, INT32_MIN) == 0 && timeout_bits == UINT64_MAX);
-        assert(Fpoll(NULL, 0, 0) == 0 && !timeout_bits);
-        assert(Fpoll(NULL, 0, INT32_MAX) == 0 && timeout_bits == INT32_MAX);
-        assert(Fselect(0, NULL, NULL, NULL) == 0 && timeout_bits == UINT64_MAX);
+        assert(TEST_POLL(NULL, 0, INT32_MIN) == 0 && timeout_bits == UINT64_MAX);
+        assert(TEST_POLL(NULL, 0, 0) == 0 && !timeout_bits);
+        assert(TEST_POLL(NULL, 0, INT32_MAX) == 0 && timeout_bits == INT32_MAX);
+        assert(TEST_SELECT(0, NULL, NULL, NULL) == 0 && timeout_bits == UINT64_MAX);
         response = 1;
-        assert(Fselect(65535, &read_mask, &write_mask, &except_mask) == 3);
+        assert(TEST_SELECT(65535, &read_mask, &write_mask, &except_mask) == 3);
         assert(timeout_bits == 65535 && read_mask == (1U << 5) && write_mask == read_mask);
         assert(except_mask == (UINT32_C(1) << 31));
         response = -40;
-        assert(Fselect(5, &read_mask, &read_mask, &except_mask) == -40);
+        assert(TEST_SELECT(5, &read_mask, &read_mask, &except_mask) == -40);
         assert(read_mask == (1U << 5) && except_mask == (UINT32_C(1) << 31));
         response = 2;
-        assert(Fselect(5, &read_mask, &write_mask, &except_mask) == -37);
+        assert(TEST_SELECT(5, &read_mask, &write_mask, &except_mask) == -37);
         assert(!read_mask && !write_mask && !except_mask && calls == 10);
 
         except_mask = UINT32_C(1) << 31;
         response = POLLERR;
-        assert(Fselect(0, NULL, NULL, &except_mask) == 1);
+        assert(TEST_SELECT(0, NULL, NULL, &except_mask) == 1);
         assert(except_mask == (UINT32_C(1) << 31) && timeout_bits == UINT64_MAX);
         response = POLLHUP;
-        assert(Fselect(25, NULL, NULL, &except_mask) == 1);
+        assert(TEST_SELECT(25, NULL, NULL, &except_mask) == 1);
         assert(except_mask == (UINT32_C(1) << 31) && timeout_bits == 25);
 
         read_mask = UINT32_C(1) << 5;
         response = 1;
-        assert(Fselect(0, &read_mask, &read_mask, &except_mask) == 3);
+        assert(TEST_SELECT(0, &read_mask, &read_mask, &except_mask) == 3);
         assert(read_mask == (UINT32_C(1) << 5) && except_mask == (UINT32_C(1) << 31));
         response = 3;
-        assert(Fselect(0, &read_mask, &read_mask, &read_mask) == 1);
+        assert(TEST_SELECT(0, &read_mask, &read_mask, &read_mask) == 1);
         assert(read_mask == (UINT32_C(1) << 5));
     }
-#endif
     return 0;
 }

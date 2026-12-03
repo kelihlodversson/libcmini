@@ -1,6 +1,6 @@
 # pt/libc
 
-pt/libc is a small C library for GEMDOS programs on m68k, ARM and x32. It provides C headers, a static library and the startup objects that connect a program's `main` to the operating system. It grew out of [FreeMiNT libcmini](https://github.com/freemint/libcmini) and supports both classic Atari software and [pTOS](https://github.com/kelihlodversson/pTOS).
+pt/libc is a small C library for GEMDOS programs on m68k, ARM and x32. It provides C headers, a static C library, the pTOS compatibility library `libcmpt.so`, and the startup objects that connect a program's `main` to the operating system. It grew out of [FreeMiNT libcmini](https://github.com/freemint/libcmini) and supports both classic Atari software and [pTOS](https://github.com/kelihlodversson/pTOS).
 
 If you are migrating from libcmini, change the archive name from `libcmini.a` to `libc.a` and the linker option from `-lcmini` to `-lc`. The maintained repository is [kelihlodversson/pt-libc](https://github.com/kelihlodversson/pt-libc). A shared `libc.so` is planned.
 
@@ -49,6 +49,23 @@ Link the standard pTOS ELF startup object first, the application next, then the 
 ```
 
 The result is a static pTOS x32 executable. To build for ARM or m68k, select its preset and compiler prefix from the table. Match the application's ABI to the chosen library variant.
+
+## Userspace GEMDOS compatibility
+
+The native pTOS SDK builds `libcmpt.so` for m68k (68020+, stack-based ABI with 32-bit int), ARM (A32 hard-float) and x32. To build just the shared object, select the preset above and run `make CROSSPREFIX="$cross" libcmpt.so`. The output is `build/cmpt/<compiler-target>/libcmpt.so`. The normal `install-libs` target stages it alongside `libc.a`. For a guest installation, place `LIBCMPT.SO` alongside `LD.SO` under `/GEMSYS/LIB/M68K`, `/GEMSYS/LIB/ARM` or `/GEMSYS/LIB/X32`, respectively.
+
+Include `<mint/cmpt.h>` and link the dynamic executable with `-lcmpt -lc`. Static clients also have these implementations in `libc.a`. Functions use native C types and return GEMDOS results directly, including negative errors.
+
+| Function | Contract |
+| --- | --- |
+| `cmpt_fsetdta`, `cmpt_fgetdta` | Set and read `p_dta` in the explicit, valid guest `BASEPAGE`. The setter stores the supplied pointer, including NULL. The launcher initializes the guest's default DTA. |
+| `cmpt_fsfirst`, `cmpt_fsnext` | Supply a caller-owned, zero-initialized `mint_dos_search` and a native `_DTA` result buffer. Searches use native directory handles and return GEMDOS 8.3 names. Maintain one cursor per active DTA, serialize its use, and keep it when the guest selects another DTA. |
+| `cmpt_search_close` | Release an abandoned cursor on guest teardown. Replacing or exhausting a search also releases its directory handle. Closing an inactive cursor succeeds. |
+| `cmpt_fpoll`, `cmpt_fselect` | Implement legacy poll and select through `Fpoll_time64`. A negative poll timeout or zero select timeout waits indefinitely. Select masks contain 32 bits and may alias. |
+
+DTA selection and search continuation live entirely in userspace for callers of this API. Existing clients of the raw DTA traps still use the kernel's DTA during migration. Once those callers migrate, this API needs no per-process DTA in the kernel.
+
+OrthoTOS owns native m68k trap registration, argument decoding and legacy `Pexec`. ParaTOS owns emulated guest addresses and byte order. It can pass a native result buffer to the search functions and marshal its fields into the guest DTA. Loading `libcmpt.so` has no initialization or registration side effects.
 
 ## Configuration and installation
 

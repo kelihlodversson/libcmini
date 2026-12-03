@@ -1,0 +1,11 @@
+{
+    global:
+        cmpt_fgetdta;
+        cmpt_fsetdta;
+        cmpt_fsfirst;
+        cmpt_fsnext;
+        cmpt_search_close;
+        cmpt_fpoll;
+        cmpt_fselect;
+    local: *;
+};

@@ -1,7 +1,7 @@
 /* A DTA can be uninitialized, overwritten or switched at any time. Keep
  * handle ownership in the library and never trust the DTA's private bytes. */
 #ifndef __m68k__
-#include <mint/dossearch.h>
+#include <mint/cmpt.h>
 #include <mint/mintbind.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -58,8 +58,8 @@ static long search(const char *path, short attributes, int first)
     __atomic_store_n(&locked, 0, __ATOMIC_RELEASE);
     free(candidate);
 
-    result = first ? mint_dos_first(&slot->search, dta, path, attributes) :
-                     mint_dos_next(&slot->search, dta);
+    result = first ? cmpt_fsfirst(&slot->search, dta, path, attributes) :
+                     cmpt_fsnext(&slot->search, dta);
     while (__atomic_exchange_n(&locked, 1, __ATOMIC_ACQUIRE)) {}
     if (slot->search.active) {
         slot->busy = 0;

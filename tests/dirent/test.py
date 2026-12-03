@@ -11,10 +11,12 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "mint").mkdir()
     (work / "bits").mkdir()
     (work / "bits/dirent.h").symlink_to(root / "include/bits/dirent.h")
-    (work / "mint/dossearch.h").symlink_to(root / "include/mint/dossearch.h")
+    for header in ("basepage.h", "dossearch.h", "cmpt.h", "poll.h"):
+        (work / "mint" / header).symlink_to(root / "include/mint" / header)
     (work / "mint/ostruct.h").write_text("""
 #pragma once
-#include <sys/cdefs.h>
+#include <mint/basepage.h>
+#define __CDECL
 typedef struct { char reserved[21], dta_attribute; unsigned short dta_time,
     dta_date; long dta_size; char dta_name[14]; } _DTA;
 #define FA_LABEL 8
@@ -49,11 +51,12 @@ long Dopendir(const char *, short); long Dreaddir(short, long, void *);
 long Drewinddir(long); long Dclosedir(long);
 long Dxreaddir(short, long, char *, XATTR *, long *);
 long Dreadlabel(const char *, char *, short);
+long Malloc(long); long Mfree(void *);
 """)
     for classic in (False, True):
-        sources = ["opendir", "readdir", "rewinddi", "closedir"]
+        sources = ["opendir", "readdir", "rewinddi", "closedir", "dossearch", "cmpt_search", "cmpt_dta"]
         if not classic:
-            sources += ["dossearch", "fsfirst"]
+            sources += ["fsfirst"]
         flags = ["-D__m68k__"] if classic else []
         # Keep sanitizer/runtime directory access on the host C library.
         flags += [f"-D{name}=test_{name}" for name in
