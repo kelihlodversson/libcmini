@@ -46,7 +46,7 @@ $(CMPT_DSOS): $(SRCDIR)/cmpt/exports.map
 	$(Q)$(CC) $(CMPT_FLAGS) -nostdlib -shared \
 	  -Wl,--gc-sections,-Bsymbolic-functions,-z,text,--no-undefined,--hash-style=sysv,-soname,$(@F),-z,now,-z,noexecstack \
 	  -Wl,-z,max-page-size=4096,-z,common-page-size=4096,--build-id=none \
-	  -Wl,--version-script,$(SRCDIR)/cmpt/exports.map -o $@ $(filter %.o,$^)
+	  -Wl,--version-script,$(SRCDIR)/cmpt/exports.map -o $@ $(filter %.o,$^) -lgcc
 
 -include $(CMPT_OBJS:.o=.d) $(CMPT_FAST_OBJS:.o=.d)
 else

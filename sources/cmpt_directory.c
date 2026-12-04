@@ -112,7 +112,8 @@ static long decode_entry(unsigned char *buf, long r, short size,
             x.st_uid = st.uid;
             x.st_gid = st.gid;
             x.st_size = st.size;
-            x.st_blocks = st.blocks;
+            /* FreeMiNT getxattr expresses nblocks in filesystem blocks. */
+            x.st_blocks = st.blksize < 512 ? st.blocks : st.blocks / (st.blksize >> 9);
             x.st_blksize = st.blksize;
             x.st_attr = st.attr;
             x.st_mtim.u.d.time = st.mtime;

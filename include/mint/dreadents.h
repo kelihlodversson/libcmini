@@ -32,7 +32,7 @@ struct ptos_dirent {
 
 /* Times are local DOS date (high word) and time (low word). */
 struct ptos_dirstat {
-    uint64_t size, blocks;
+    uint64_t size, blocks; /* byte length and allocated 512-byte sectors */
     uint32_t blksize, mtime, atime, ctime;
     uint16_t mode, attr, dev, rdev, nlink, uid, gid, reserved;
     int32_t status;

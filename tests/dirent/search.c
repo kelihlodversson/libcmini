@@ -127,6 +127,8 @@ static long cursor_record(long handle, void *buf)
     h.reclen = h.stat_offset + sizeof(st);
     st.attr = pos ? FA_CHANGED : FA_DIR;
     st.size = 100 + pos;
+    st.blksize = 4096;
+    st.blocks = pos == 2 ? (UINT64_C(1) << 32) + 8 : 8;
     st.mtime = 0x58211234;
     memcpy(out, &h, sizeof(h));
     memcpy(out + sizeof(h), names[pos], h.namelen + 1);
@@ -192,7 +194,8 @@ int main(void)
 #endif
     {
         char name[16];
-        long cursor;
+        long cursor, status;
+        XATTR attr;
         open_error = 0;
         cursor = cmpt_dopendir(".", 1);
         assert(cursor >= 0);
@@ -200,6 +203,10 @@ int main(void)
         assert(cmpt_dreaddir(sizeof(name), cursor, name) == -ENOMEM);
         deny_allocation = 0;
         assert(!cmpt_dreaddir(sizeof(name), cursor, name) && !strcmp(name, "SUBDIR"));
+        assert(!cmpt_dxreaddir(sizeof(name), cursor, name, &attr, &status));
+        assert(!status && attr.st_blksize == 4096 && attr.st_blocks == 1);
+        assert(!cmpt_dxreaddir(sizeof(name), cursor, name, &attr, &status));
+        assert(!status && attr.st_blocks == (1L << 29) + 1);
         assert(!cmpt_dclosedir(cursor) && !allocations);
     }
     {
