@@ -372,8 +372,11 @@ int main(int argc, char **argv)
     CHECK(cmpt_fsnext(&first, &a) == -ENMFILES);
     CHECK(!cmpt_search_close(&second) && !cmpt_search_close(&second));
     CHECK(!cmpt_dta_first(&cursors, &a, "C:\\*.DAT", 0));
-    CHECK(!cmpt_dta_next(&cursors, &a) && cmpt_dta_next(&cursors, &a) == -ENMFILES);
+    memcpy(&b, &a, sizeof(b));
+    CHECK(!cmpt_dta_next(&cursors, &b) && strcmp(a.dta_name, b.dta_name));
+    CHECK(cmpt_dta_next(&cursors, &a) == -ENMFILES);
     CHECK(!cmpt_dta_first_private(&cursors, &a, "C:\\*.DAT", 0));
+    CHECK(cmpt_dta_next(&cursors, &b) == -ENMFILES);
     CHECK(!cmpt_dta_next(&cursors, &a) && cmpt_dta_next(&cursors, &a) == -ENMFILES);
     CHECK(!cmpt_fpoll(NULL, 0, 0));
     CHECK(!cmpt_fselect(1, NULL, NULL, NULL));

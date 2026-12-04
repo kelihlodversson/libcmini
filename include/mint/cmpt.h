@@ -28,13 +28,20 @@ long cmpt_fsfirst_private(mint_dos_search *, _DTA *, const char *, short);
 long cmpt_fsnext(mint_dos_search *search, _DTA *dta);
 long cmpt_search_close(mint_dos_search *search);
 
-/* Zero-initialize one set per guest image. The eight most recently used
- * DTAs retain independent searches, as in GEMDOS. The public DTA bytes
- * are never used as authority to advance or close a directory handle. */
+/* Zero-initialize one set per guest image. Fsfirst associates a new search
+ * with the selected DTA. Copies of its reserved bytes select the same live
+ * cursor for Fsnext. Search slots and their backing descriptors are private. */
 typedef struct {
     struct {
         _DTA *dta;
-        mint_dos_search cursor;
+        union {
+            mint_dos_search cursor; /* Retain the published slot size and alignment. */
+            struct {
+                uint32_t generation;
+                short fd, attributes;
+                char pattern[11];
+            } saved;
+        };
         unsigned char busy;
     } slots[8];
     unsigned char order[8], used, lock;

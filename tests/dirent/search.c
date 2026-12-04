@@ -176,7 +176,7 @@ int main(void)
     assert(firsts == 2 && readdir(dir)->d_off == 1 && !closedir(dir));
     assert(Fgetdta() == &original);
 #else
-    _DTA other, saved;
+    _DTA other = {0}, saved;
     assert(!opendir(".") && errno == ENOSYS);
     open_error = 0;
     assert(!Fsfirst("*.txt", 0) && !strcmp(dta->dta_name, "ONE.TXT"));
@@ -258,6 +258,27 @@ int main(void)
         assert(cmpt_fsfirst(&scan, &result, "*.TXT", 0) == -ENOMEM);
         deny_allocation = 0;
         assert(!scan.active && !memcmp(&saved, &result, sizeof(saved)));
+    }
+    {
+        cmpt_search_set set = {0}, foreign = {0};
+        _DTA a, b, stale;
+        assert(!cmpt_dta_first(&set, &a, "*.*", FA_DIR));
+        memcpy(&b, &a, sizeof(b));
+        assert(cmpt_dta_next(&foreign, &b) == -ENMFILES);
+        assert(!cmpt_dta_next(&set, &b) && !strcmp(b.dta_name, "ONE.TXT"));
+        assert(!strcmp(a.dta_name, "SUBDIR"));
+        assert(!cmpt_dta_next(&set, &a) && !strcmp(a.dta_name, "TWO.TXT"));
+        assert(cmpt_dta_next(&set, &b) == -ENMFILES);
+        assert(cmpt_dta_next(&set, &a) == -ENMFILES);
+        stale = b;
+        assert(!cmpt_dta_first(&set, &a, "*.TXT", 0));
+        assert(cmpt_dta_next(&set, &stale) == -ENMFILES);
+        b = a;
+        assert(!cmpt_dta_first(&set, &b, "*.TXT", 0));
+        assert(!cmpt_dta_next(&set, &a) && !strcmp(a.dta_name, "TWO.TXT"));
+        assert(!cmpt_dta_next(&set, &b) && !strcmp(b.dta_name, "TWO.TXT"));
+        assert(cmpt_dta_next(&set, &a) == -ENMFILES);
+        assert(cmpt_dta_next(&set, &b) == -ENMFILES);
     }
     {
         cmpt_search_set set = {0};

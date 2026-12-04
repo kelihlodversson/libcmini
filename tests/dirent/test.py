@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
 #pragma once
 #include <mint/basepage.h>
 #define __CDECL
-typedef struct { char reserved[21], dta_attribute; unsigned short dta_time,
+typedef struct { char dta_buf[21], dta_attribute; unsigned short dta_time,
     dta_date; long dta_size; char dta_name[14]; } _DTA;
 #define FA_LABEL 8
 #define FA_DIR 16
