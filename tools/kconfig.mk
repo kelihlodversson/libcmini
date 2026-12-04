@@ -80,6 +80,8 @@ $(KCONFIG_CONFIG):
 .PHONY: $(DEFCONFIGS)
 $(DEFCONFIGS): %_defconfig: $(DEFCONFIG_DIR)/%_defconfig
 	$(PYTHON) -m defconfig --kconfig $(KCONFIG_TOP) $<
+	# Publish the selected architecture before parallel recursive builds start.
+	$(GENCONFIG)
 
 .PHONY: menuconfig
 menuconfig:
