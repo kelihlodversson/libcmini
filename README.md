@@ -119,6 +119,8 @@ For legacy basepage entry, including m68k PRG files, use `crt0.o` or the minimal
 
 On pTOS, `open(path, O_RDONLY | O_DIRECTORY)` and `Fopen(path, FO_DIRECTORY)` return a directory fd. `opendir` also sets close-on-exec. `readdir` reads batches with `Dreadents` and returns one UTF-8 name at a time. `rewinddir` resets the fd position and discards buffered records. After fork, the child inherits the current position and advances independently. Duplicated descriptors in each process still share a cursor. The m68k archive probes for the native syscall and uses MiNT directory handles or classic DTA searches on older systems. Kernel errors propagate through `errno`. The wire types and flags are in `<mint/dreadents.h>`.
 
+On pTOS, the MiNT `Dopendir` result is the native directory fd zero-extended to a `LONG`. A closed descriptor number can be reused. Callers must coordinate reads, rewind and close with other users of that fd.
+
 On native m68k, ARM and x32, legacy source can use `Fsfirst`/`Fsnext` through `<mint/osbind.h>`. Searches use the current DTA, return short aliases and DOS metadata, and release the handle on replacement or exhaustion. Emulators can explicitly own and close a search cursor through `<mint/dossearch.h>`.
 
 ## Testing and contributing

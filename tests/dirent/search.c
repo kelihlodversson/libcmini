@@ -14,7 +14,7 @@ static _DTA original, *dta = &original;
 static long open_error, opened, closed;
 static int positions[64];
 static const char *expected_dir = ".";
-static int deny_allocation, allocations, allocation_calls, key_calls, entry_reads;
+static int deny_allocation, allocations, allocation_calls, entry_reads;
 
 long Malloc(long size)
 {
@@ -123,7 +123,7 @@ static long cursor_record(long handle, void *buf)
     if (pos == 3) return 0;
     h.namelen = strlen(names[pos]);
     h.stat_offset = 32;
-    h.flags = DENT_STAT;
+    h.flags = DENT_STAT | (short_mode[handle] ? DENT_PRIMARY_SHORT : 0);
     h.reclen = h.stat_offset + sizeof(st);
     st.attr = pos ? FA_CHANGED : FA_DIR;
     st.size = 100 + pos;
@@ -132,14 +132,6 @@ static long cursor_record(long handle, void *buf)
     memcpy(out + sizeof(h), names[pos], h.namelen + 1);
     memcpy(out + h.stat_offset, &st, sizeof(st));
     return h.reclen;
-}
-
-long Fcntl(short fd, long arg, short cmd)
-{
-    key_calls++;
-    assert(!arg && cmd == PTOS_F_DIRKEY);
-    if (fd < 1 || fd > opened || positions[fd] < 0) return -EBADF;
-    return ((long)fd << 8) | (short_mode[fd] ? PTOS_DIR_SHORTKEY : 0);
 }
 
 long Dreadents(short fd, void *out, unsigned long size, unsigned long flags)
@@ -244,17 +236,16 @@ int main(void)
     {
         mint_dos_search scan = {0};
         _DTA result = {0}, saved;
-        allocation_calls = key_calls = entry_reads = 0;
+        allocation_calls = entry_reads = 0;
         assert(!cmpt_fsfirst(&scan, &result, "T?O.TXT", 0));
         assert(!strcmp(result.dta_name, "TWO.TXT") && entry_reads == 3);
-        /* Fopen's key lookup and one validation for the entire scan. */
-        assert(key_calls == 2 && allocation_calls == 1 && !allocations);
+        assert(allocation_calls == 1 && !allocations);
         assert(!cmpt_fsfirst(&scan, &result, "O?E.TXT", 0));
         saved = result;
-        allocation_calls = key_calls = entry_reads = 0;
+        allocation_calls = entry_reads = 0;
         assert(cmpt_fsnext(&scan, &result) == -ENMFILES);
-        /* A skipped entry and EOF share scratch. Closing validates the key. */
-        assert(entry_reads == 2 && key_calls == 2 && allocation_calls == 1);
+        /* A skipped entry and EOF share scratch. */
+        assert(entry_reads == 2 && allocation_calls == 1);
         assert(!allocations && !scan.active && !memcmp(&saved, &result, sizeof(saved)));
         deny_allocation = 1;
         assert(cmpt_fsfirst(&scan, &result, "*.TXT", 0) == -ENOMEM);

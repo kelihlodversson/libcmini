@@ -7,16 +7,11 @@
 
 static long open_directory(const char *path, short mode, short flags)
 {
-    long fd, key;
+    long fd;
     if (mode != 0 && mode != 1) return PTOS_DIR_ERANGE;
     fd = Fopen(path, FO_DIRECTORY | FO_NOINHERIT | flags | (mode ? FO_SHORTNAME : 0));
     if (fd < 0) return fd;
-    key = Fcntl(fd, 0, PTOS_F_DIRKEY);
-    if (key < 0 || fd > PTOS_DIR_FDMASK) {
-        Fclose(fd);
-        return key < 0 ? key : PTOS_DIR_ERANGE;
-    }
-    return key | fd;
+    return (uint16_t)fd;
 }
 
 long cmpt_dopendir(const char *path, short mode)
@@ -27,15 +22,6 @@ long cmpt_dopendir(const char *path, short mode)
 long cmpt_dopendir_private(const char *path, short mode)
 {
     return open_directory(path, mode, FO_CLOFORK);
-}
-
-long __cmpt_directory_fd(long token)
-{
-    short fd = token & PTOS_DIR_FDMASK;
-    long key;
-    if (token < 256) return -EBADF;
-    key = Fcntl(fd, 0, PTOS_F_DIRKEY);
-    return key > 0 && (key | fd) == token ? fd : -EBADF;
 }
 
 long cmpt_drewinddir(long handle)
@@ -85,7 +71,7 @@ static long short_name(char *out, const unsigned char *p, unsigned bytes)
     return used;
 }
 
-static long decode_entry(unsigned char *buf, long r, short size, long handle,
+static long decode_entry(unsigned char *buf, long r, short size,
                          void *name, XATTR *attr, long *status)
 {
     char shortbuf[13];
@@ -101,7 +87,7 @@ static long decode_entry(unsigned char *buf, long r, short size, long handle,
     component = (const char *)buf + sizeof(h);
     length = h.namelen;
     prefix = sizeof(index);
-    if (handle & PTOS_DIR_SHORTKEY) {
+    if (h.flags & DENT_PRIMARY_SHORT) {
         length = short_name(shortbuf, buf + sizeof(h), h.namelen);
         if (length < 0) return length;
         component = shortbuf;
@@ -145,12 +131,12 @@ static long decode_entry(unsigned char *buf, long r, short size, long handle,
     return 0;
 }
 
-long __cmpt_read_entry(short fd, long handle, unsigned char *scratch,
+long __cmpt_read_entry(short fd, unsigned char *scratch,
                        short size, void *name, XATTR *attr, long *status)
 {
     long r = Dreadents(fd, scratch, PTOS_DENT_MAX,
                        DENT_SINGLE | DENT_NAME_LIMIT(size) | (attr ? DENT_STAT : 0));
-    if (r > 0) return decode_entry(scratch, r, size, handle, name, attr, status);
+    if (r > 0) return decode_entry(scratch, r, size, name, attr, status);
     return r ? r : -ENMFILES;
 }
 
@@ -169,7 +155,7 @@ static long read_cursor(short size, long handle, void *name, XATTR *attr, long *
     address = Malloc(PTOS_DENT_MAX);
     if (address <= 0) return address ? address : -ENOMEM;
     buf = (unsigned char *)address;
-    r = __cmpt_read_entry(fd, handle, buf, size, name, attr, status);
+    r = __cmpt_read_entry(fd, buf, size, name, attr, status);
     Mfree(buf);
     return r;
 }

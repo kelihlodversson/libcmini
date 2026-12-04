@@ -35,7 +35,7 @@ static int directory_abi(void)
     CHECK(Fopen("C:\\", FO_DIRECTORY | 1) == -EACCES);
     CHECK(Dreadents(fd, buf, 0, 0) == PTOS_DIR_ERANGE);
     CHECK(Dreadents(fd, buf, 1, 0) == PTOS_DIR_ERANGE);
-    CHECK(Dreadents(fd, buf, 512, 0x20) == -EINVAL);
+    CHECK(Dreadents(fd, buf, 512, DENT_PRIMARY_SHORT) == -EINVAL);
     CHECK(Dreadents(fd, (void *)0xfffffff0UL, 32, 0) == -EFAULT);
     CHECK(Dreadents(fd, (void *)0, 512, 0) == -EFAULT);
     for (flags = 0; flags <= (DENT_SHORTNAME | DENT_STAT); flags++) {
@@ -49,6 +49,7 @@ static int directory_abi(void)
             const char *name = (const char *)buf + pos + sizeof(h);
             CHECK(n - pos >= (long)sizeof(h));
             memcpy(&h, buf + pos, sizeof(h));
+            CHECK(!(h.flags & DENT_PRIMARY_SHORT));
             CHECK(h.reclen <= (unsigned long)(n - pos) && !(h.reclen & 7));
             end = sizeof(h) + h.namelen + 1;
             CHECK(end <= h.reclen && !name[h.namelen]);
@@ -92,18 +93,26 @@ static int directory_abi(void)
     CHECK(!Fclose(other) && !Fclose(dup) && !Fclose(fd));
     CHECK(Dreadents(fd, buf, 256, 0) == -EBADF);
     {
-        long token = cmpt_dopendir("C:\\", 0), status;
+        long handle = cmpt_dopendir("C:\\", 0), status;
         XATTR attr;
-        CHECK(token >= 0 && cmpt_dreaddir(1, token, buf) == PTOS_DIR_ERANGE);
-        CHECK(!cmpt_dreaddir(256, token, buf));
-        CHECK(!cmpt_drewinddir(token));
-        CHECK(!cmpt_dxreaddir(256, token, buf, &attr, &status) && !status);
-        CHECK(!cmpt_dclosedir(token));
-        other = cmpt_dopendir("C:\\", 0);
-        CHECK(other >= 0 && (other & PTOS_DIR_FDMASK) == (token & PTOS_DIR_FDMASK));
-        CHECK(cmpt_dreaddir(256, token, buf) == -EBADF);
-        CHECK(cmpt_drewinddir(token) == -EBADF && cmpt_dclosedir(token) == -EBADF);
-        CHECK(!cmpt_dreaddir(256, other, buf) && !cmpt_dclosedir(other));
+        CHECK(handle >= 0 && cmpt_dreaddir(1, handle, buf) == PTOS_DIR_ERANGE);
+        CHECK(!cmpt_dreaddir(256, handle, buf));
+        CHECK(!cmpt_drewinddir(handle));
+        CHECK(!cmpt_dxreaddir(256, handle, buf, &attr, &status) && !status);
+        CHECK(handle == (uint16_t)handle && Fcntl(handle, 0, F_GETFD) == FD_CLOEXEC);
+        CHECK(cmpt_dclosedir(handle + 0x10000L) == -EBADF);
+        CHECK(cmpt_drewinddir(-1) == -EBADF);
+        CHECK(cmpt_dreaddir(256, handle + 0x10000L, buf) == -EBADF);
+        CHECK(!Fclose(handle) && cmpt_dreaddir(256, handle, buf) == -EBADF);
+        other = Fopen("C:\\BATCH", FO_DIRECTORY | FO_SHORTNAME);
+        CHECK(other == handle);
+        CHECK(Dreadents(other, reference, sizeof(reference), DENT_SINGLE) > 0);
+        memcpy(&h, reference, sizeof(h));
+        CHECK((h.flags & DENT_PRIMARY_SHORT) && Fseek(0, other, 0) == 0);
+        CHECK(!cmpt_dreaddir(256, handle, buf));
+        CHECK(!strcmp((char *)buf, (char *)reference + sizeof(h)));
+        CHECK(!cmpt_drewinddir(handle) && !cmpt_dclosedir(handle));
+        CHECK(Dreadents(other, buf, 256, 0) == -EBADF);
     }
     return 0;
 }
@@ -356,8 +365,8 @@ int main(int argc, char **argv)
     strcpy(name, a.dta_name);
     cmpt_fsetdta(&guest, &b);
     CHECK(cmpt_fsfirst_private(&second, cmpt_fgetdta(&guest), "C:\\*.DAT", 0) == 0);
-    CHECK(Fcntl(first.handle & PTOS_DIR_FDMASK, 0, F_GETFD) == FD_CLOEXEC);
-    CHECK(Fcntl(second.handle & PTOS_DIR_FDMASK, 0, F_GETFD) == (FD_CLOEXEC | FD_CLOFORK));
+    CHECK(Fcntl(first.handle, 0, F_GETFD) == FD_CLOEXEC);
+    CHECK(Fcntl(second.handle, 0, F_GETFD) == (FD_CLOEXEC | FD_CLOFORK));
     CHECK(!strcmp(name, b.dta_name));
     CHECK(cmpt_fsnext(&first, &a) == 0 && strcmp(name, a.dta_name));
     CHECK(cmpt_fsnext(&first, &a) == -ENMFILES);

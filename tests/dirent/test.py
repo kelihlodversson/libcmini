@@ -50,7 +50,6 @@ long Fsfirst(const char *, short); long Fsnext(void);
 _DTA *Fgetdta(void); void Fsetdta(void *);
 long Pinfo(short, void *, long); int Dgetdrv(void);
 long Dgetpath(char *, short); long Pgetpid(void);
-long Fcntl(short, long, short);
 long Dreadents(short, void *, unsigned long, unsigned long);
 long Fopen(const char *, short); long Fclose(short); long Fseek(long, short, short);
 long Dopendir(const char *, short); long Dreaddir(short, long, void *);

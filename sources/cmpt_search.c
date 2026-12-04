@@ -59,7 +59,7 @@ static long next_match(mint_dos_search *s, _DTA *d, int exact)
         return address ? address : -ENOMEM;
     }
     scratch = (unsigned char *)address;
-    while ((r = __cmpt_read_entry(fd, s->handle, scratch, sizeof(name), name,
+    while ((r = __cmpt_read_entry(fd, scratch, sizeof(name), name,
                                   &attr, &meta)) == 0) {
         if (!matches(name, s->pattern)) continue;
         if (meta < 0) { r = meta; break; }

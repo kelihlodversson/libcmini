@@ -12,6 +12,7 @@
 #define DENT_STAT      2u
 #define DENT_INO       4u
 #define DENT_UTC       8u /* provider supplied 64-bit UTC seconds */
+#define DENT_PRIMARY_SHORT 0x20u /* output: primary name came from FO_SHORTNAME */
 #define DENT_T_UNKNOWN 0
 #define DENT_T_FIFO    1
 #define DENT_T_CHR     2
@@ -45,11 +46,6 @@ struct ptos_dirstat {
  * ERANGE leaves the entry pending. */
 #define DENT_SINGLE 0x10u
 #define DENT_NAME_LIMIT(n) ((uint32_t)(n) << 16)
-/* Fcntl on a directory returns its stable open identity and name mode. */
-#define PTOS_F_DIRKEY 0x44f0
-#define PTOS_DIR_FDMASK 0x7f
-#define PTOS_DIR_SHORTKEY 0x80
-
 typedef char ptos_dirent_layout[
     sizeof(struct ptos_dirent) == 24 &&
     offsetof(struct ptos_dirent, reclen) == 0 &&
