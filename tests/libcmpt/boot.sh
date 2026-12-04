@@ -19,6 +19,8 @@ cp "$kernel/obj/ldso/ld.so" "$stage/GEMSYS/LIB/$arch/LD.SO"
 cp "$@" "$stage/GEMSYS/LIB/$arch/"
 cp "$client" "$stage/EMUCON.TOS"
 touch "$stage/ONE.DAT" "$stage/TWO.DAT"
+mkdir "$stage/BATCH"
+for i in $(seq 1 64); do touch "$stage/BATCH/FILE$i.TXT"; done
 case "$arch" in
     ARM|M68K)
         if [ "$arch" = ARM ]; then
@@ -26,6 +28,13 @@ case "$arch" in
         else
             set -- qemu-system-m68k -M virt -cpu m68040 -kernel "$kernel/virt-m68k.elf"
         fi
+        mkdir "$work/share"
+        truncate -s 4294967419 "$work/share/sparse"
+        ln "$work/share/sparse" "$work/share/hardlink"
+        ln -s sparse "$work/share/link"
+        touch "$work/share/mixed.txt" "$work/share/MIXED.TXT"
+        set -- "$@" -fsdev "local,id=host0,path=$work/share,security_model=none" \
+            -device virtio-9p-device,fsdev=host0,mount_tag=host
         set -- "$@" -m 128 -global virtio-mmio.force-legacy=false \
             -drive "if=none,id=disk,format=raw,file=$work/disk.img" -device virtio-blk-device,drive=disk
         ;;
@@ -45,7 +54,13 @@ if [ -n "${QEMU_DATA_DIR:-}" ]; then set -- "$@" -L "$QEMU_DATA_DIR"; fi
 "$@" -nic none -display none -monitor none -serial "file:$work/serial" &
 pid=$!
 for i in $(seq 1 60); do
-    if grep -F 'libcmpt dynamic client: PASS' "$work/serial" 2>/dev/null; then exit 0; fi
+    if grep -F 'libcmpt dynamic client: PASS' "$work/serial" 2>/dev/null; then
+        grep -F 'Retired directory traps: PASS' "$work/serial"
+        grep -F 'Legacy directory fork after first entry: PASS' "$work/serial"
+        grep -F 'Dreadents independent fork cursor and Fdup aliases: PASS' "$work/serial"
+        grep -F 'Dreadents flags' "$work/serial"
+        exit 0
+    fi
     grep -Fq 'libcmpt failed:' "$work/serial" 2>/dev/null && break
     kill -0 "$pid" 2>/dev/null || break
     sleep 1

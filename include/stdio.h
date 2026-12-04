@@ -72,11 +72,11 @@ extern FILE *stderr;
 #define O_CREAT     0x200       /* create new file if needed */
 #define O_TRUNC     0x400       /* make file 0 length */
 #define O_EXCL      0x800       /* error if file exists */
+#define O_DIRECTORY 0x10000     /* Must be a directory.  */
 #define O_NOCTTY    0x4000      /* do not open new controlling tty */
 
 #ifdef __USE_GNU
 # define O_NOATIME  0x04        /* Do not set atime.  */
-# define O_DIRECTORY    0x10000     /* Must be a directory.  */
 # define O_NOFOLLOW 0x20000     /* Do not follow links.  */
 #endif
 
@@ -117,6 +117,7 @@ extern FILE *stderr;
 
 /* File descriptor flags used with F_GETFD and F_SETFD.  */
 #define FD_CLOEXEC  1   /* Close on exec.  */
+#define FD_CLOFORK  2   /* Omit this descriptor from a forked process.  */
 
 #ifdef __USE_GNU
 # define F_DUPFD_CLOEXEC 1030   /* Duplicate file descriptor with

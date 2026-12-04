@@ -22,7 +22,7 @@ void rewinddir(DIR *dirp)
     long r;
 #if defined(__m68k__) && !defined(PTLIBC_SHARED)
     _DTA *olddta;
-    if (dirp->status != _DIRHANDLE) {
+    if (dirp->status < _DIRHANDLE) {
 
         /* I wish POSIX had allowed an error to occur here! */
         if (!dirp->dirname)
@@ -41,11 +41,15 @@ void rewinddir(DIR *dirp)
         {
             dirp->status = _NMFILE;
         }
+    } else if (dirp->status == _DIRHANDLE) {
+        r = Drewinddir(dirp->handle);
+        if (r < 0) { __set_errno(-r); return; }
     } else
 #endif
     {
-        r = Drewinddir(dirp->handle);
+        r = Fseek(0, dirp->handle, 0);
         if (r < 0) { __set_errno(-r); return; }
     }
+    dirp->next = dirp->used = 0;
     dirp->buf.d_off = 0;
 }

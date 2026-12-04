@@ -26,6 +26,7 @@ struct dirent {
 
 struct __dirstream {
 	short	status;		/* status of the search so far: */
+#define _DIRENTS        4       /* batched ordinary directory fd */
 #define _DIRHANDLE      3       /* native directory stream */
 #define _INSEARCH	0	/* need to call Fsnext for a new entry */
 #define _STARTSEARCH	1	/* Fsfirst called once, successfully */
@@ -34,7 +35,9 @@ struct __dirstream {
 	char	*dirname;	/* directory of the search (used under
 				   TOS for rewinddir) */
 	struct dirent buf;	/* dirent struct for this directory */
-	long	handle;		/* Dreaddir handle */
+	long	handle;
+	unsigned short next, used;
+	unsigned char records[2048];
 };
 
 #undef _DIRENT_HAVE_D_TYPE

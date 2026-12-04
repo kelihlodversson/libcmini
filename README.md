@@ -65,8 +65,8 @@ For example, link an x32 application with the same staged SDK used above:
 
 | Build | Directory enumeration | Exec and spawn | Missing `Fpoll_time64` |
 | --- | --- | --- | --- |
-| m68k `libc.a`, including classic PRG | Try directory handles, then `Fsfirst`/`Fsnext` on `EINVFN` | Try `Pexecve`, then `Pexec` on `EINVFN` | Return the syscall error |
-| All ELF shared libraries and ARM/x32 archives | Native directory handles | Native `Pexecve` | Return the syscall error |
+| m68k `libc.a`, including classic PRG | Try `Dreadents`, then MiNT directory handles, then classic DTA search on `EINVFN` | Try `Pexecve`, then `Pexec` on `EINVFN` | Return the syscall error |
+| All ELF shared libraries and ARM/x32 archives | Buffered `Dreadents` on a directory fd | Native `Pexecve` | Return the syscall error |
 
 The m68k shared libraries use 32-bit int. The default C ABI uses `libc.so` with `libcmpt.so`. Register-argument clients use `libcf.so` with `libcmptf.so` and the matching fastcall startup object. Build that pair with `make CROSSPREFIX="$cross" libcf.so` and link with `-lcf`. Both variants fit on the same guest volume. Compile m68k shared-library callers with `-msoft-float` to match their floating-point return convention. Both DSOs support CPUs without a coprocessor.
 
@@ -79,8 +79,10 @@ Include `<mint/cmpt.h>` and link with `-lcmpt -lc` for the standard ABI. On m68k
 | Function | Contract |
 | --- | --- |
 | `cmpt_fsetdta`, `cmpt_fgetdta` | Set and read `p_dta` in the explicit, valid guest `BASEPAGE`. The setter stores the supplied pointer, including NULL. The launcher initializes the guest's default DTA. |
-| `cmpt_fsfirst`, `cmpt_fsnext` | Supply a caller-owned, zero-initialized `mint_dos_search` and a native `_DTA` result buffer. Searches use native directory handles and return GEMDOS 8.3 names. Maintain one cursor per active DTA, serialize its use, and keep it when the guest selects another DTA. |
-| `cmpt_dta_first`, `cmpt_dta_next` | Use a zero-initialized `cmpt_search_set` per guest image to retain up to eight independent DTA searches. |
+| `cmpt_dopendir`, `cmpt_dreaddir`, `cmpt_dxreaddir`, `cmpt_drewinddir`, `cmpt_dclosedir` | Historical MiNT directory tokens, modes, errors and XATTR layout. Cursor positions are independent after a private fork. |
+| `cmpt_fsfirst`, `cmpt_fsnext` | Supply a caller-owned, zero-initialized `mint_dos_search` and a native `_DTA` result buffer. Searches use native directory handles and return GEMDOS 8.3 names. Maintain one cursor per search and serialize its use. |
+| `cmpt_dta_first`, `cmpt_dta_next` | Use a zero-initialized `cmpt_search_set` per guest image to retain up to eight independent searches. A wildcard search writes an opaque reference into the DTA’s 21 reserved bytes. After a byte-for-byte copy, either DTA advances the same cursor. Only the selected DTA receives the new result. Exhaustion, replacement at the originating DTA, or slot eviction makes old copies return ENMFIL. |
+| `cmpt_dopendir_private`, `cmpt_fsfirst_private`, `cmpt_dta_first_private` | Use these for emulator-owned handles or searches when a child starts with a fresh registry. They open the backing descriptor with `FO_CLOFORK` and `FO_NOINHERIT` in the same call. Read, rewind and close use the ordinary functions. |
 | `cmpt_search_close` | Release an abandoned cursor on guest teardown. Replacing or exhausting a search also releases its directory handle. Closing an inactive cursor succeeds. |
 | `cmpt_fpoll`, `cmpt_fselect` | Implement legacy poll and select through `Fpoll_time64`. A negative poll timeout or zero select timeout waits indefinitely. Select masks contain 32 bits and may alias. |
 
@@ -115,7 +117,9 @@ For legacy basepage entry, including m68k PRG files, use `crt0.o` or the minimal
 
 ### Directory searches
 
-`opendir`, `readdir`, `rewinddir` and `closedir` use MiNT directory handles. In normal mode, `readdir` returns the directory index and long filename. In the m68k archive, `opendir` falls back to classic `Fsfirst`/`Fsnext` when `Dopendir` returns `EINVFN`. Other open errors propagate through `errno`.
+On pTOS, `open(path, O_RDONLY | O_DIRECTORY)` and `Fopen(path, FO_DIRECTORY)` return a directory fd. `opendir` also sets close-on-exec. `readdir` reads batches with `Dreadents` and returns one UTF-8 name at a time. `rewinddir` resets the fd position and discards buffered records. After fork, the child inherits the current position and advances independently. Duplicated descriptors in each process still share a cursor. The m68k archive probes for the native syscall and uses MiNT directory handles or classic DTA searches on older systems. Kernel errors propagate through `errno`. The wire types and flags are in `<mint/dreadents.h>`.
+
+On pTOS, the MiNT `Dopendir` result is the native directory fd zero-extended to a `LONG`. A closed descriptor number can be reused. Callers must coordinate reads, rewind and close with other users of that fd.
 
 On native m68k, ARM and x32, legacy source can use `Fsfirst`/`Fsnext` through `<mint/osbind.h>`. Searches use the current DTA, return short aliases and DOS metadata, and release the handle on replacement or exhaustion. Emulators can explicitly own and close a search cursor through `<mint/dossearch.h>`.
 

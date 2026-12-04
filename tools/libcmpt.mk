@@ -8,7 +8,7 @@ ifneq (,$(CMPT_ARCH_$(CMPT_SDK)))
 CMPT_FLAGS := $(CMPT_ARCH_$(CMPT_SDK)) -Os -ffunction-sections -ffreestanding -fPIC -fno-stack-protector \
               -fno-builtin -fno-tree-loop-distribute-patterns -fno-asynchronous-unwind-tables \
               -fno-unwind-tables -Wall -Wextra -Wstrict-prototypes -Wmissing-prototypes -Werror
-CMPT_SRCS := cmpt_dta.c cmpt_search.c cmpt_search_set.c cmpt_poll.c fpoll_time64.c generic/memcpy.c generic/memset.c strchr.c strcpy.c
+CMPT_SRCS := cmpt_dta.c cmpt_directory.c cmpt_search.c cmpt_search_set.c cmpt_poll.c fpoll_time64.c generic/memcpy.c generic/memset.c strchr.c strcpy.c
 CMPT_DIR := $(BUILDDIR)/cmpt/$(CMPT_SDK:%-=%)
 CMPT_OBJS := $(addprefix $(CMPT_DIR)/,$(CMPT_SRCS:.c=.o))
 CMPT_DSO := $(CMPT_DIR)/libcmpt.so
@@ -46,7 +46,7 @@ $(CMPT_DSOS): $(SRCDIR)/cmpt/exports.map
 	$(Q)$(CC) $(CMPT_FLAGS) -nostdlib -shared \
 	  -Wl,--gc-sections,-Bsymbolic-functions,-z,text,--no-undefined,--hash-style=sysv,-soname,$(@F),-z,now,-z,noexecstack \
 	  -Wl,-z,max-page-size=4096,-z,common-page-size=4096,--build-id=none \
-	  -Wl,--version-script,$(SRCDIR)/cmpt/exports.map -o $@ $(filter %.o,$^)
+	  -Wl,--version-script,$(SRCDIR)/cmpt/exports.map -o $@ $(filter %.o,$^) -lgcc
 
 -include $(CMPT_OBJS:.o=.d) $(CMPT_FAST_OBJS:.o=.d)
 else

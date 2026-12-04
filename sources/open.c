@@ -10,6 +10,7 @@
 #include <mint/osbind.h>
 #include <mint/mintbind.h>
 #include "lib.h"
+#include "classic_directory.h"
 
 #ifndef _REALO_NOATIME
 #define _REALO_NOATIME    0x000004               /* Do not set atime.  */
@@ -31,9 +32,6 @@
 #endif
 #ifndef _REALO_EXCL
 #define _REALO_EXCL       0x000800               /* error if file exists */
-#endif
-#ifndef _REALO_DIRECTORY
-#define _REALO_DIRECTORY  0x010000UL
 #endif
 #ifndef _REALO_SYNC
 #define _REALO_SYNC       0x000000       /* sync after writes (NYI) */
@@ -81,8 +79,7 @@ static long __real_omode(long iomode)
 
 	if (iomode & O_NOATIME)
 		realmode |= _REALO_NOATIME;
-    if (iomode & O_DIRECTORY)
-		realmode |= _REALO_DIRECTORY;
+
 	if (iomode & __O_NOINHERIT)
 		realmode |= _REALO_NOINHERIT;
 
@@ -116,6 +113,29 @@ static int _open_v(const char *_filename, int iomode, va_list argp)
 		return -1;
 	}
 
+	if (iomode & O_DIRECTORY) {
+		if (iomode & (O_ACCMODE | O_CREAT | O_TRUNC | O_APPEND | O_EXCL)) {
+			__set_errno(EACCES);
+			return -1;
+		}
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
+		if (classic_directory()) {
+			__set_errno(ENOSYS);
+			return -1;
+		}
+#endif
+		if (iomode & O_NOFOLLOW) {
+			/* The directory open ABI follows its last path component. */
+			__set_errno(ENOSYS);
+			return -1;
+		}
+		rv = Fopen(filename, FO_DIRECTORY |
+				((iomode & (__O_CLOEXEC | __O_NOINHERIT)) ? FO_NOINHERIT : 0));
+		if (rv >= 0) return (int)rv;
+		__set_errno(-rv);
+		return -1;
+	}
+
 	if (iomode & O_CREAT)
 		pmode = va_arg(argp, unsigned int);
 
@@ -143,13 +163,7 @@ static int _open_v(const char *_filename, int iomode, va_list argp)
 		if (S_ISDIR(sb.st_mode))
 		{
 			__set_errno(EISDIR);
-		} else
-		{
-            if (iomode & O_DIRECTORY)
-			{
-				__set_errno(ENOTDIR);
-				return -1;
-			}
+			return -1;
 		}
 
 		if ((iomode & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL))

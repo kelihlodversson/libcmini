@@ -17,21 +17,27 @@ int _num_at_exit = 0;
 ExitFn __libc_rtld_fini;
 #endif
 
-void exit(int status)
+static void run_exit_handlers(void)
 {
-    long result;
-    ExitFn *functions;
     /* Pop before invoking: recursive exit cannot execute a callback twice.
      * Keep the allocation base intact if a callback registers another one. */
     while (_num_at_exit) {
         ExitFn function = _at_exit[--_num_at_exit];
         function();
     }
+}
+
+void exit(int status)
+{
+    long result;
+    ExitFn *functions;
+    run_exit_handlers();
 #ifdef __ELF__
     if (__libc_rtld_fini) {
         ExitFn fini = __libc_rtld_fini;
         __libc_rtld_fini = NULL;
         fini();
+        run_exit_handlers();
     }
 #endif
 

@@ -1,6 +1,6 @@
 /* GEMDOS 8.3 searches implemented over MiNT directory handles. */
 #include <mint/cmpt.h>
-#include <mint/mintbind.h>
+#include "cmpt_directory.h"
 #include <errno.h>
 #include <string.h>
 
@@ -37,36 +37,48 @@ long cmpt_search_close(mint_dos_search *s)
 {
     if (!s->active) return 0;
     s->active = 0;
-    return Dclosedir(s->handle);
+    return cmpt_dclosedir(s->handle);
 }
 
 static long next_match(mint_dos_search *s, _DTA *d, int exact)
 {
     XATTR attr;
     char name[sizeof(d->dta_name)];
-    long r, meta;
+    unsigned char *scratch;
+    long fd, address, r, meta;
     if (!d) return -EFAULT;
     if (!s->active) return -ENMFILES;
-    while ((r = Dxreaddir(sizeof(name), s->handle, name, &attr, &meta)) == 0) {
+    fd = __cmpt_directory_fd(s->handle);
+    if (fd < 0) {
+        s->active = 0;
+        return fd;
+    }
+    address = Malloc(PTOS_DENT_MAX);
+    if (address <= 0) {
+        cmpt_search_close(s);
+        return address ? address : -ENOMEM;
+    }
+    scratch = (unsigned char *)address;
+    while ((r = __cmpt_read_entry(fd, scratch, sizeof(name), name,
+                                  &attr, &meta)) == 0) {
         if (!matches(name, s->pattern)) continue;
         if (meta < 0) { r = meta; break; }
         if (attr.st_attr && !(attr.st_attr & (s->attributes | FA_CHANGED | FA_RDONLY)))
             continue;
-        if (exact) {
-            r = cmpt_search_close(s);
-            if (r < 0) return r;
-        }
+        if (exact && (r = cmpt_search_close(s)) < 0) break;
         d->dta_attribute = (char)attr.st_attr;
         d->dta_size = attr.st_size;
         d->dta_date = attr.st_mtim.u.d.date;
         d->dta_time = attr.st_mtim.u.d.time;
         strcpy(d->dta_name, name);
-        return 0;
+        break;
     }
-    {
+    Mfree(scratch);
+    if (r < 0) {
         long closed = cmpt_search_close(s);
         return r == -ENMFILES && closed < 0 ? closed : r;
     }
+    return 0;
 }
 
 long cmpt_fsnext(mint_dos_search *s, _DTA *d)
@@ -74,7 +86,8 @@ long cmpt_fsnext(mint_dos_search *s, _DTA *d)
     return next_match(s, d, 0);
 }
 
-long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+static long search_first(mint_dos_search *s, _DTA *d, const char *path, short attributes,
+                         long (*open_directory)(const char *, short))
 {
     const char *p, *leaf = path;
     char local[128], *dir = local, label[14];
@@ -104,7 +117,7 @@ long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attribute
         have_label = r == 0;
         if ((attributes & (FA_LABEL | FA_DIR)) == FA_LABEL || (r < 0 && r != -ENOENT)) goto finish;
     }
-    r = Dopendir(dir, 1);
+    r = open_directory(dir, 1);
     if (r < 0) goto finish;
     s->handle = r;
     s->active = 1;
@@ -118,4 +131,14 @@ finish:
         strcpy(d->dta_name, label);
     }
     return r;
+}
+
+long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+{
+    return search_first(s, d, path, attributes, cmpt_dopendir);
+}
+
+long cmpt_fsfirst_private(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+{
+    return search_first(s, d, path, attributes, cmpt_dopendir_private);
 }

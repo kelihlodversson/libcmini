@@ -31,10 +31,11 @@ int closedir(DIR *dirp)
     }
 
 #if defined(__m68k__) && !defined(PTLIBC_SHARED)
-    if (dirp->status != _DIRHANDLE) free(dirp->dirname);
+    if (dirp->status < _DIRHANDLE) free(dirp->dirname);
+    else if (dirp->status == _DIRHANDLE) r = Dclosedir(dirp->handle);
     else
 #endif
-        r = Dclosedir(dirp->handle);
+        r = Fclose(dirp->handle);
     free(dirp);
     if (r < 0) { __set_errno(-r); return -1; }
     return 0;

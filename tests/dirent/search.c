@@ -14,10 +14,11 @@ static _DTA original, *dta = &original;
 static long open_error, opened, closed;
 static int positions[64];
 static const char *expected_dir = ".";
-static int deny_allocation, allocations;
+static int deny_allocation, allocations, allocation_calls, entry_reads;
 
 long Malloc(long size)
 {
+    allocation_calls++;
     if (deny_allocation) return 0;
     allocations++;
     return (long)malloc(size);
@@ -93,19 +94,65 @@ long Dreadlabel(const char *p, char *out, short n)
 {
     assert(!strcmp(p, ".") && n >= 5); strcpy(out, "DISK"); return 0;
 }
-long Dxreaddir(short n, long handle, char *out, XATTR *attr, long *xret)
+static int short_mode[64];
+static int expect_private;
+long Fopen(const char *p, short mode)
+{
+    long fd;
+    assert((mode & ~FO_SHORTNAME) == (FO_DIRECTORY | FO_NOINHERIT |
+                                      (expect_private ? FO_CLOFORK : 0)));
+    fd = Dopendir(p, !!(mode & FO_SHORTNAME));
+    if (fd >= 0) short_mode[fd] = !!(mode & FO_SHORTNAME);
+    return fd;
+}
+long Fclose(short fd) { return Dclosedir(fd); }
+long Fseek(long offset, short fd, short whence)
+{
+    assert(!offset && !whence);
+    return Drewinddir(fd);
+}
+
+static long cursor_record(long handle, void *buf)
 {
     static const char *names[] = {"SUBDIR", "ONE.TXT", "TWO.TXT"};
-    int pos = positions[handle]++;
-    assert(n >= 8);
-    if (pos == 3) return -ENMFILES;
-    strcpy(out, names[pos]);
-    attr->st_attr = pos ? FA_CHANGED : FA_DIR;
-    attr->st_size = 100 + pos;
-    attr->st_mtim.u.d.date = 0x5821; attr->st_mtim.u.d.time = 0x1234;
-    *xret = 0;
-    return 0;
+    struct ptos_dirent h = {0};
+    struct ptos_dirstat st = {0};
+    unsigned char *out = (unsigned char *)buf;
+    int pos;
+    pos = positions[handle]++;
+    if (pos == 3) return 0;
+    h.namelen = strlen(names[pos]);
+    h.stat_offset = 32;
+    h.flags = DENT_STAT | (short_mode[handle] ? DENT_PRIMARY_SHORT : 0);
+    h.reclen = h.stat_offset + sizeof(st);
+    st.attr = pos ? FA_CHANGED : FA_DIR;
+    st.size = 100 + pos;
+    st.blksize = 4096;
+    st.blocks = pos == 2 ? (UINT64_C(1) << 32) + 8 : 8;
+    st.mtime = 0x58211234;
+    memcpy(out, &h, sizeof(h));
+    memcpy(out + sizeof(h), names[pos], h.namelen + 1);
+    memcpy(out + h.stat_offset, &st, sizeof(st));
+    return h.reclen;
 }
+
+long Dreadents(short fd, void *out, unsigned long size, unsigned long flags)
+{
+    struct ptos_dirent h = { .reclen = 32, .flags = DENT_INO, .ino = 0x81234567, .namelen = 7 };
+    if (flags & DENT_SINGLE) {
+        entry_reads++;
+        assert(fd > 0 && size == PTOS_DENT_MAX && (flags >> 16) >= 8);
+        return cursor_record(fd, out);
+    }
+    if (fd < 0) return open_error == -ENOSYS ? -ENOSYS : -EBADF;
+    assert(!flags && size >= 32);
+    if (positions[fd]++) return 0;
+    memcpy(out, &h, sizeof(h));
+    memcpy((char *)out + sizeof(h), "One.txt", 8);
+    return 32;
+}
+
+
 
 int main(void)
 {
@@ -129,7 +176,7 @@ int main(void)
     assert(firsts == 2 && readdir(dir)->d_off == 1 && !closedir(dir));
     assert(Fgetdta() == &original);
 #else
-    _DTA other, saved;
+    _DTA other = {0}, saved;
     assert(!opendir(".") && errno == ENOSYS);
     open_error = 0;
     assert(!Fsfirst("*.txt", 0) && !strcmp(dta->dta_name, "ONE.TXT"));
@@ -145,6 +192,23 @@ int main(void)
     assert(Fsnext() == -ENMFILES && !memcmp(&saved, &original, sizeof(saved)));
     assert(Fsfirst("NONE.TXT", 0) == -ENOENT && Fsnext() == -ENMFILES);
 #endif
+    {
+        char name[16];
+        long cursor, status;
+        XATTR attr;
+        open_error = 0;
+        cursor = cmpt_dopendir(".", 1);
+        assert(cursor >= 0);
+        deny_allocation = 1;
+        assert(cmpt_dreaddir(sizeof(name), cursor, name) == -ENOMEM);
+        deny_allocation = 0;
+        assert(!cmpt_dreaddir(sizeof(name), cursor, name) && !strcmp(name, "SUBDIR"));
+        assert(!cmpt_dxreaddir(sizeof(name), cursor, name, &attr, &status));
+        assert(!status && attr.st_blksize == 4096 && attr.st_blocks == 1);
+        assert(!cmpt_dxreaddir(sizeof(name), cursor, name, &attr, &status));
+        assert(!status && attr.st_blocks == (1L << 29) + 1);
+        assert(!cmpt_dclosedir(cursor) && !allocations);
+    }
     {
         BASEPAGE a = {0}, b = {0};
         _DTA one = {0}, two = {0};
@@ -177,6 +241,50 @@ int main(void)
         assert(!allocations && !first.active);
     }
     {
+        mint_dos_search scan = {0};
+        _DTA result = {0}, saved;
+        allocation_calls = entry_reads = 0;
+        assert(!cmpt_fsfirst(&scan, &result, "T?O.TXT", 0));
+        assert(!strcmp(result.dta_name, "TWO.TXT") && entry_reads == 3);
+        assert(allocation_calls == 1 && !allocations);
+        assert(!cmpt_fsfirst(&scan, &result, "O?E.TXT", 0));
+        saved = result;
+        allocation_calls = entry_reads = 0;
+        assert(cmpt_fsnext(&scan, &result) == -ENMFILES);
+        /* A skipped entry and EOF share scratch. */
+        assert(entry_reads == 2 && allocation_calls == 1);
+        assert(!allocations && !scan.active && !memcmp(&saved, &result, sizeof(saved)));
+        deny_allocation = 1;
+        assert(cmpt_fsfirst(&scan, &result, "*.TXT", 0) == -ENOMEM);
+        deny_allocation = 0;
+        assert(!scan.active && !memcmp(&saved, &result, sizeof(saved)));
+    }
+    {
+        cmpt_search_set set = {0}, foreign = {0};
+        _DTA a, b, stale;
+        assert(!cmpt_dta_first(&set, &a, "*.*", FA_DIR));
+        memcpy(&b, &a, sizeof(b));
+        assert(cmpt_dta_next(&foreign, &b) == -ENMFILES);
+        assert(!cmpt_dta_next(&set, &b) && !strcmp(b.dta_name, "ONE.TXT"));
+        assert(!strcmp(a.dta_name, "SUBDIR"));
+        assert(!cmpt_dta_next(&set, &a) && !strcmp(a.dta_name, "TWO.TXT"));
+        assert(cmpt_dta_next(&set, &b) == -ENMFILES);
+        assert(cmpt_dta_next(&set, &a) == -ENMFILES);
+        stale = b;
+        assert(!cmpt_dta_first(&set, &a, "*.TXT", 0));
+        assert(cmpt_dta_next(&set, &stale) == -ENMFILES);
+        b = a;
+        assert(!cmpt_dta_first(&set, &b, "*.TXT", 0));
+        assert(!cmpt_dta_next(&set, &a) && !strcmp(a.dta_name, "TWO.TXT"));
+        assert(!cmpt_dta_next(&set, &b) && !strcmp(b.dta_name, "TWO.TXT"));
+        assert(cmpt_dta_next(&set, &a) == -ENMFILES);
+        assert(cmpt_dta_next(&set, &b) == -ENMFILES);
+        memset(&set, 0, sizeof(set)); /* relaunch at the same address */
+        assert(!cmpt_dta_first(&set, &a, "*.TXT", 0));
+        assert(cmpt_dta_next(&set, &stale) == -ENMFILES);
+        assert(!cmpt_dta_next(&set, &a) && cmpt_dta_next(&set, &a) == -ENMFILES);
+    }
+    {
         cmpt_search_set set = {0};
         _DTA buffers[9];
         int i;
@@ -187,6 +295,15 @@ int main(void)
         assert(cmpt_dta_next(&set, &buffers[1]) == -ENMFILES);
         for (i = 0; i < 9; i++)
             while (!cmpt_dta_next(&set, &buffers[i])) {}
+    }
+    {
+        cmpt_search_set set = {0};
+        _DTA d;
+        expect_private = 1;
+        assert(!cmpt_dta_first_private(&set, &d, "*.TXT", 0));
+        expect_private = 0;
+        assert(!cmpt_dta_next(&set, &d));
+        assert(cmpt_dta_next(&set, &d) == -ENMFILES);
     }
     assert(opened == closed);
     return 0;
