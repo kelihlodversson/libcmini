@@ -68,7 +68,7 @@ For example, link an x32 application with the same staged SDK used above:
 | m68k `libc.a`, including classic PRG | Try directory handles, then `Fsfirst`/`Fsnext` on `EINVFN` | Try `Pexecve`, then `Pexec` on `EINVFN` | Return the syscall error |
 | All ELF shared libraries and ARM/x32 archives | Native directory handles | Native `Pexecve` | Return the syscall error |
 
-The m68k shared libraries use 32-bit int. The default C ABI uses `libc.so` with `libcmpt.so`. Register-argument clients use `libcf.so` with `libcmptf.so` and the matching fastcall startup object. Build that pair with `make CROSSPREFIX="$cross" libcf.so` and link with `-lcf`. Both variants fit on the same guest volume.
+The m68k shared libraries use 32-bit int. The default C ABI uses `libc.so` with `libcmpt.so`. Register-argument clients use `libcf.so` with `libcmptf.so` and the matching fastcall startup object. Build that pair with `make CROSSPREFIX="$cross" libcf.so` and link with `-lcf`. Both variants fit on the same guest volume. Compile m68k shared-library callers with `-msoft-float` to match their floating-point return convention. Both DSOs support CPUs without a coprocessor.
 
 ## Userspace GEMDOS compatibility
 

@@ -1,4 +1,4 @@
-#include "libc-symbols.h"
+#include "softfloat-asm.h"
 
 	.text
 	.globl C_SYMBOL_NAME(ldexp)
@@ -103,7 +103,7 @@ C_SYMBOL_NAME(ldexp):
 
 	clrw	%d1		| zero rounding bits
 	moveml	%a1@,%d4-%d5	| value into d4,d5
-	jmp	C_SYMBOL_NAME(__norm_df)	| norm_df will pop d2-d7 and rts
+	tail_norm_df	| norm_df will pop d2-d7 and rts
 
 retz:
 	moveq	#0,%d0		| zero return value
@@ -135,12 +135,7 @@ rangerr:
 #endif
 #endif /* ERROR_CHECK */
 
-#ifdef __mcoldfire__
-	movel	C_SYMBOL_NAME(_infinitydf),%d0    | return HUGE_VAL (same as in <math.h>)
-	movel	C_SYMBOL_NAME(_infinitydf+4),%d1
-#else
-	moveml	C_SYMBOL_NAME(_infinitydf),%d0-%d1 | return HUGE_VAL (same as in <math.h>)
-#endif
+	load_infinity_df
 	tstw	%d2
 	jge	L0
 	bset	#31,%d0

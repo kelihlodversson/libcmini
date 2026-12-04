@@ -1,5 +1,5 @@
 CMPT_SDK := $(notdir $(CROSSPREFIX))
-CMPT_ARCH_m68k-unknown-ptos-prgelf- := -m68020 -mlra
+CMPT_ARCH_m68k-unknown-ptos-prgelf- := -m68020 -msoft-float -mlra
 CMPT_ARCH_arm-unknown-ptos-elf- := -march=armv6k -marm -mfpu=vfp -mfloat-abi=hard
 CMPT_ARCH_x86_64-unknown-ptos-elfx32- := -mx32 -march=x86-64 -Wl,-m,elf32_x86_64
 

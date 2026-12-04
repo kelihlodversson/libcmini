@@ -6,7 +6,7 @@ stage=${2:?staged SDK prefix}
 output=${3:?output executable}
 abi=${4:-standard}
 case "$("${prefix}gcc" -dumpmachine)" in
-    m68k-unknown-ptos-prgelf) set -- -m68020 -mlra; arch=M68K; base=0x401000 ;;
+    m68k-unknown-ptos-prgelf) set -- -m68020 -msoft-float -mlra; arch=M68K; base=0x401000 ;;
     arm-unknown-ptos-elf) set -- -march=armv6k -marm -mfloat-abi=hard -mfpu=vfp; arch=ARM; base=0x401000 ;;
     x86_64-unknown-ptos-elfx32) set -- -mx32 -Wl,-m,elf32_x86_64; arch=X32; base=0x400000 ;;
     *) exit 2 ;;
@@ -49,7 +49,7 @@ set -- "$@" -Os -ffreestanding -fPIC -nostdlib -no-pie \
 imports=$("${prefix}nm" -Du --format=posix "$output" | awk '{print $1}' | LC_ALL=C sort)
 test "$imports" = "$symbols"
 
-"${prefix}gcc" "$@" "$libc" -lgcc -o "$output.shared"
+"${prefix}gcc" -DTEST_SHARED_LIBC "$@" "$libc" -lgcc -o "$output.shared"
 "${prefix}readelf" -dW "$output.shared" | grep -F '(NEEDED)' | grep -F "[$cname]"
 for symbol in __libc_start_main opendir readdir spawnve errno; do
     "${prefix}nm" -Du "$output.shared" | grep -w "$symbol"

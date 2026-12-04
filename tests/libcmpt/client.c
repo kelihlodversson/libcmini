@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <process.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,6 +22,11 @@ int main(void)
     char *args[] = { "ABSENT.TOS", NULL };
     char *env[] = { NULL };
     DIR *dir = opendir("C:\\");
+#if defined(TEST_SHARED_LIBC) && defined(__m68k__)
+    /* Even integer formatting must run on a 68030 without a 68882. */
+    CHECK(snprintf(name, sizeof(name), "%d", 17) == 2 && !strcmp(name, "17"));
+    CHECK(strtod("1.5", NULL) == 1.5);
+#endif
     CHECK(dir && readdir(dir));
     rewinddir(dir);
     CHECK(readdir(dir) && !closedir(dir));

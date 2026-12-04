@@ -1,4 +1,4 @@
-#include "libc-symbols.h"
+#include "softfloat-asm.h"
 
 #if !defined (__M68881__) && !defined (sfp004)
 
@@ -119,7 +119,7 @@ C_SYMBOL_NAME(modf):
 #endif
 	clrw	%d1		| rounding = 0
 |				| normalize fractional part
-	jmp	C_SYMBOL_NAME(__norm_df)	| norm_df will pop d2/d7 we saved before
+	tail_norm_df	| norm_df will pop d2/d7 we saved before
 				| it will return to our caller via rts
 				| with result in d0-d1
 
