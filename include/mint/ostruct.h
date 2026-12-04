@@ -85,6 +85,7 @@ typedef struct
 #define FO_READ         	S_READ
 #define FO_WRITE        	S_WRITE
 #define FO_RW           	S_READWRITE
+#include <mint/fopen.h>
 
 /* Fseek() modes */
 #define SEEK_SET		0

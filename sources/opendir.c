@@ -89,7 +89,7 @@ DIR *opendir(const char *path)
     } else
 #endif
     {
-        r = Fopen(path, PTOS_DIR_OPEN | PTOS_DIR_CLOEXEC);
+        r = Fopen(path, FO_DIRECTORY | FO_NOINHERIT);
         if (r >= 0) {
             d->handle = r;
             d->status = _DIRENTS;

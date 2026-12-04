@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "mint").mkdir()
     (work / "bits").mkdir()
     (work / "bits/dirent.h").symlink_to(root / "include/bits/dirent.h")
-    for header in ("dreadents.h", "basepage.h", "dossearch.h", "cmpt.h", "poll.h", "pinfo.h", "runtime_context.h"):
+    for header in ("dreadents.h", "fopen.h", "basepage.h", "dossearch.h", "cmpt.h", "poll.h", "pinfo.h", "runtime_context.h"):
         (work / "mint" / header).symlink_to(root / "include/mint" / header)
     (work / "mint/ostruct.h").write_text("""
 #pragma once
@@ -50,8 +50,7 @@ long Fsfirst(const char *, short); long Fsnext(void);
 _DTA *Fgetdta(void); void Fsetdta(void *);
 long Pinfo(short, void *, long); int Dgetdrv(void);
 long Dgetpath(char *, short); long Pgetpid(void);
-long test_Dcursor(short, long, void *, unsigned long);
-#define Dcursor(op,id,buf,size) test_Dcursor(op,id,(void *)(buf),size)
+long Fcntl(short, long, short);
 long Dreadents(short, void *, unsigned long, unsigned long);
 long Fopen(const char *, short); long Fclose(short); long Fseek(long, short, short);
 long Dopendir(const char *, short); long Dreaddir(short, long, void *);
@@ -60,6 +59,7 @@ long Dxreaddir(short, long, char *, XATTR *, long *);
 long Dreadlabel(const char *, char *, short);
 long Malloc(long); long Mfree(void *);
 """)
+    (work / "mint/atari_charset.h").write_bytes((root / "include/mint/atari_charset.h").read_bytes())
     for flags, classic in (([], False), (["-D__m68k__"], True),
                            (["-D__m68k__", "-DPTLIBC_SHARED"], False)):
         sources = ["opendir", "readdir", "rewinddi", "closedir", "dossearch", "cmpt_directory", "cmpt_search", "cmpt_search_set", "cmpt_dta"]

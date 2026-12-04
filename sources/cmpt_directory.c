@@ -1,24 +1,43 @@
-/* Translate the snapshot-cursor ABI into the original GEMDOS directory
- * record and XATTR layouts. The kernel owns cursor identity across fork. */
+/* MiNT directory handles over native directory file descriptors. */
 #include <mint/mintbind.h>
 #include <mint/cmpt.h>
 #include <errno.h>
+#include <mint/atari_charset.h>
 #include <string.h>
 
 long cmpt_dopendir(const char *path, short mode)
 {
+    long fd, key;
     if (mode != 0 && mode != 1) return PTOS_DIR_ERANGE;
-    return Dcursor(DCURSOR_OPEN, 0, path, mode);
+    fd = Fopen(path, FO_DIRECTORY | FO_NOINHERIT | (mode ? FO_SHORTNAME : 0));
+    if (fd < 0) return fd;
+    key = Fcntl(fd, 0, PTOS_F_DIRKEY);
+    if (key < 0 || fd > PTOS_DIR_FDMASK) {
+        Fclose(fd);
+        return key < 0 ? key : PTOS_DIR_ERANGE;
+    }
+    return key | fd;
+}
+
+static long directory_fd(long token)
+{
+    short fd = token & PTOS_DIR_FDMASK;
+    long key;
+    if (token < 256) return -EBADF;
+    key = Fcntl(fd, 0, PTOS_F_DIRKEY);
+    return key > 0 && (key | fd) == token ? fd : -EBADF;
 }
 
 long cmpt_drewinddir(long handle)
 {
-    return Dcursor(DCURSOR_REWIND, handle, 0, 0);
+    long fd = directory_fd(handle);
+    return fd < 0 ? fd : Fseek(0, fd, 0);
 }
 
 long cmpt_dclosedir(long handle)
 {
-    return Dcursor(DCURSOR_CLOSE, handle, 0, 0);
+    long fd = directory_fd(handle);
+    return fd < 0 ? fd : Fclose(fd);
 }
 
 static int overlaps(const void *p, size_t n, const void *q, size_t m)
@@ -27,10 +46,41 @@ static int overlaps(const void *p, size_t n, const void *q, size_t m)
     return a <= b ? b - a < n : a - b < m;
 }
 
+/* A native short-name descriptor returns the provider's 8.3 spelling as
+ * UTF-8. MiNT mode 1 expects the original Atari bytes. */
+static long short_name(char *out, const unsigned char *p, unsigned bytes)
+{
+    unsigned used = 0;
+    while (bytes) {
+        unsigned c = *p++, count, i;
+        bytes--;
+        if (c >= 128) {
+            if (c < 0xc2 || c >= 0xf0) return -EINVAL;
+            count = c < 0xe0 ? 1 : 2;
+            if (bytes < count) return -EINVAL;
+            bytes -= count;
+            c &= count == 1 ? 31 : 15;
+            while (count--) {
+                if ((*p & 0xc0) != 0x80) return -EINVAL;
+                c = (c << 6) | (*p++ & 63);
+            }
+            for (i = 0; i < 128 && ptos_atari_high[i] != c; i++) {}
+            if (i == 128) return -EINVAL;
+            c = i + 128;
+        }
+        if (used == 12) return -EINVAL;
+        out[used++] = c;
+    }
+    out[used] = 0;
+    return used;
+}
+
 static long read_cursor(short size, long handle, void *name, XATTR *attr, long *status)
 {
     union { struct ptos_dirent align; unsigned char bytes[PTOS_DENT_MAX]; } buf;
-    struct ptos_cursor_request request;
+    char shortbuf[13];
+    const char *component;
+    long fd, length;
     struct ptos_dirent h;
     uint32_t index;
     unsigned prefix;
@@ -40,17 +90,26 @@ static long read_cursor(short size, long handle, void *name, XATTR *attr, long *
     if (attr && (overlaps(name, size, attr, sizeof(*attr)) ||
                  overlaps(name, size, status, sizeof(*status)) ||
                  overlaps(attr, sizeof(*attr), status, sizeof(*status)))) return -EINVAL;
-    request.handle = handle;
-    request.name_capacity = size;
-    memcpy(buf.bytes, &request, sizeof(request));
-    r = Dreadents(-1, buf.bytes, sizeof(buf.bytes), DENT_CURSOR | (attr ? DENT_STAT : 0));
+    fd = directory_fd(handle);
+    if (fd < 0) return fd;
+    r = Dreadents(fd, buf.bytes, sizeof(buf.bytes),
+                  DENT_SINGLE | DENT_NAME_LIMIT(size) | (attr ? DENT_STAT : 0));
+    if (!r) return -ENMFILES;
     if (r < 0) return r;
     if (r < (long)sizeof(h) || r > (long)sizeof(buf.bytes)) return -EINVAL;
     memcpy(&h, buf.bytes, sizeof(h));
-    prefix = h.flags & DENT_INO ? sizeof(index) : 0;
-    if (h.reclen != (uint32_t)r ||
-        sizeof(h) + h.namelen >= h.reclen || buf.bytes[sizeof(h) + h.namelen] ||
-        prefix + h.namelen + 1U > (unsigned)size) return -EINVAL;
+    if (h.reclen != (uint32_t)r || sizeof(h) + h.namelen >= h.reclen ||
+        buf.bytes[sizeof(h) + h.namelen]) return -EINVAL;
+    component = (const char *)buf.bytes + sizeof(h);
+    length = h.namelen;
+    prefix = sizeof(index);
+    if (handle & PTOS_DIR_SHORTKEY) {
+        length = short_name(shortbuf, buf.bytes + sizeof(h), h.namelen);
+        if (length < 0) return length;
+        component = shortbuf;
+        prefix = 0;
+    }
+    if (prefix + length + 1U > (unsigned)size) return PTOS_DIR_ERANGE;
     if (attr) {
         struct ptos_dirstat st;
         long result;
@@ -84,7 +143,7 @@ static long read_cursor(short size, long handle, void *name, XATTR *attr, long *
     }
     index = h.ino;
     if (prefix) memcpy(name, &index, prefix);
-    memcpy((char *)name + prefix, buf.bytes + sizeof(h), h.namelen + 1);
+    memcpy((char *)name + prefix, component, length + 1);
     return 0;
 }
 

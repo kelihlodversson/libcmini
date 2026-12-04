@@ -128,8 +128,8 @@ static int _open_v(const char *_filename, int iomode, va_list argp)
 			__set_errno(ENOSYS);
 			return -1;
 		}
-		rv = Fopen(filename, PTOS_DIR_OPEN |
-				((iomode & (__O_CLOEXEC | __O_NOINHERIT)) ? PTOS_DIR_CLOEXEC : 0));
+		rv = Fopen(filename, FO_DIRECTORY |
+				((iomode & (__O_CLOEXEC | __O_NOINHERIT)) ? FO_NOINHERIT : 0));
 		if (rv >= 0) return (int)rv;
 		__set_errno(-rv);
 		return -1;

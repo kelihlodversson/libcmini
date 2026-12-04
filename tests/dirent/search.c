@@ -93,10 +93,14 @@ long Dreadlabel(const char *p, char *out, short n)
 {
     assert(!strcmp(p, ".") && n >= 5); strcpy(out, "DISK"); return 0;
 }
+static int short_mode[64];
 long Fopen(const char *p, short mode)
 {
-    assert(mode == (PTOS_DIR_OPEN | PTOS_DIR_CLOEXEC));
-    return Dopendir(p, 0);
+    long fd;
+    assert((mode & ~FO_SHORTNAME) == (FO_DIRECTORY | FO_NOINHERIT));
+    fd = Dopendir(p, !!(mode & FO_SHORTNAME));
+    if (fd >= 0) short_mode[fd] = !!(mode & FO_SHORTNAME);
+    return fd;
 }
 long Fclose(short fd) { return Dclosedir(fd); }
 long Fseek(long offset, short fd, short whence)
@@ -113,7 +117,7 @@ static long cursor_record(long handle, void *buf)
     unsigned char *out = (unsigned char *)buf;
     int pos;
     pos = positions[handle]++;
-    if (pos == 3) return -ENMFILES;
+    if (pos == 3) return 0;
     h.namelen = strlen(names[pos]);
     h.stat_offset = 32;
     h.flags = DENT_STAT;
@@ -127,22 +131,19 @@ static long cursor_record(long handle, void *buf)
     return h.reclen;
 }
 
-long test_Dcursor(short op, long handle, void *buf, unsigned long size)
+long Fcntl(short fd, long arg, short cmd)
 {
-    if (op == DCURSOR_OPEN) return Dopendir(buf, size);
-    if (op == DCURSOR_CLOSE) return Dclosedir(handle);
-    assert(op == DCURSOR_REWIND);
-    return Drewinddir(handle);
+    assert(!arg && cmd == PTOS_F_DIRKEY);
+    if (fd < 1 || fd > opened || positions[fd] < 0) return -EBADF;
+    return ((long)fd << 8) | (short_mode[fd] ? PTOS_DIR_SHORTKEY : 0);
 }
 
 long Dreadents(short fd, void *out, unsigned long size, unsigned long flags)
 {
     struct ptos_dirent h = { .reclen = 32, .flags = DENT_INO, .ino = 0x81234567, .namelen = 7 };
-    if (flags & DENT_CURSOR) {
-        struct ptos_cursor_request request;
-        memcpy(&request, out, sizeof(request));
-        assert(fd == -1 && size == PTOS_DENT_MAX && request.name_capacity >= 8);
-        return cursor_record(request.handle, out);
+    if (flags & DENT_SINGLE) {
+        assert(fd > 0 && size == PTOS_DENT_MAX && (flags >> 16) >= 8);
+        return cursor_record(fd, out);
     }
     if (fd < 0) return open_error == -ENOSYS ? -ENOSYS : -EBADF;
     assert(!flags && size >= 32);

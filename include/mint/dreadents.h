@@ -3,12 +3,9 @@
 #define _MINT_DREADENTS_H
 #include <stdint.h>
 #include <stddef.h>
+#include "fopen.h"
 
 #define GEMDOS_DREADENTS 0x198
-#define GEMDOS_DCURSOR   0x199
-/* Fopen has a WORD mode. 0x50 is an unused sharing-mode encoding. */
-#define PTOS_DIR_OPEN 0x0050
-#define PTOS_DIR_CLOEXEC 0x0080
 /* Raw GEMDOS range error (distinct from the C math errno ERANGE). */
 #define PTOS_DIR_ERANGE (-64L)
 #define DENT_SHORTNAME 1u
@@ -43,21 +40,16 @@ struct ptos_dirstat {
 };
 
 #define PTOS_DENT_MAX 912u
-/* Compatibility readers put a request in the first eight bytes of a
- * PTOS_DENT_MAX-byte buffer. Dreadents(-1, buf, sizeof(buf), DENT_CURSOR
- * [| DENT_STAT]) replaces it with one record. The process owns the cursor
- * and its independently forked position. name_capacity includes the legacy
- * four-byte prefix in long-name mode. EOF is GEMDOS ENMFIL. */
-#define DENT_CURSOR 0x10000UL
-struct ptos_cursor_request {
-    int32_t handle;
-    uint32_t name_capacity;
-};
-#define DCURSOR_OPEN    0
-#define DCURSOR_REWIND  1
-#define DCURSOR_CLOSE   2
+/* Read one record. The optional upper 15 bits bound the name buffer in
+ * provider bytes (including its NUL and, for long names, the 4-byte index).
+ * ERANGE leaves the entry pending. */
+#define DENT_SINGLE 0x10u
+#define DENT_NAME_LIMIT(n) ((uint32_t)(n) << 16)
+/* Fcntl on a directory returns its stable open identity and name mode. */
+#define PTOS_F_DIRKEY 0x44f0
+#define PTOS_DIR_FDMASK 0x7f
+#define PTOS_DIR_SHORTKEY 0x80
 
-typedef char ptos_cursor_request_layout[sizeof(struct ptos_cursor_request) == 8 ? 1 : -1];
 typedef char ptos_dirent_layout[
     sizeof(struct ptos_dirent) == 24 &&
     offsetof(struct ptos_dirent, reclen) == 0 &&

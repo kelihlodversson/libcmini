@@ -17,13 +17,25 @@ static int directory_abi(void)
     unsigned char *buf = storage + 1; /* caller alignment is unrestricted */
     struct ptos_dirent h;
     unsigned flags;
-    long fd = Fopen("C:\\", PTOS_DIR_OPEN), dup, other, n, pos, first;
+    long fd = Fopen("C:\\", FO_DIRECTORY), dup, other, n, pos, first;
+    /* Call the old numbers directly; SDK symbols now go through libcmpt. */
+    CHECK(trap_1_wlw(0x128, (long)"C:\\", 0) == -ENOSYS);
+    CHECK(trap_1_wwll(0x129, 128, fd, (long)buf) == -ENOSYS);
+    CHECK(trap_1_wl(0x12a, fd) == -ENOSYS);
+    CHECK(trap_1_wl(0x12b, fd) == -ENOSYS);
+    CHECK(trap_1_wwllll(0x142, 128, fd, (long)buf, (long)(buf + 256),
+                       (long)(buf + 512)) == -ENOSYS);
+    CHECK(trap_1_w(0x199) == -ENOSYS);
+    Cconws("Retired directory traps: PASS\r\n");
     CHECK(fd >= 0);
-    CHECK(Fopen("C:\\ONE.DAT", PTOS_DIR_OPEN) == -ENOTDIR);
-    CHECK(Fopen("C:\\", PTOS_DIR_OPEN | 1) == -EACCES);
+    other = open("C:\\", O_RDONLY | O_DIRECTORY);
+    CHECK(other >= 0 && Dreadents(other, buf, 4096, 0) > 0 && !Fclose(other));
+    CHECK(open("C:\\ONE.DAT", O_RDONLY | O_DIRECTORY) == -1 && errno == ENOTDIR);
+    CHECK(Fopen("C:\\ONE.DAT", FO_DIRECTORY) == -ENOTDIR);
+    CHECK(Fopen("C:\\", FO_DIRECTORY | 1) == -EACCES);
     CHECK(Dreadents(fd, buf, 0, 0) == PTOS_DIR_ERANGE);
     CHECK(Dreadents(fd, buf, 1, 0) == PTOS_DIR_ERANGE);
-    CHECK(Dreadents(fd, buf, 512, 16) == -EINVAL);
+    CHECK(Dreadents(fd, buf, 512, 0x20) == -EINVAL);
     CHECK(Dreadents(fd, (void *)0xfffffff0UL, 32, 0) == -EFAULT);
     CHECK(Dreadents(fd, (void *)0, 512, 0) == -EFAULT);
     for (flags = 0; flags <= (DENT_SHORTNAME | DENT_STAT); flags++) {
@@ -69,7 +81,7 @@ static int directory_abi(void)
     memcpy(reference, buf, first);
     CHECK(!Fseek(0, fd, 0));
     dup = Fdup(fd);
-    other = Fopen("C:\\", PTOS_DIR_OPEN);
+    other = Fopen("C:\\", FO_DIRECTORY);
     CHECK(dup >= 0 && other >= 0);
     CHECK(Fcntl(fd, 1, F_SETFD) == 0 && Fcntl(fd, 0, F_GETFD) == 1);
     CHECK(Fcntl(dup, 0, F_GETFD) == 0 && !Fcntl(fd, 0, F_SETFD));
@@ -86,7 +98,12 @@ static int directory_abi(void)
         CHECK(!cmpt_dreaddir(256, token, buf));
         CHECK(!cmpt_drewinddir(token));
         CHECK(!cmpt_dxreaddir(256, token, buf, &attr, &status) && !status);
-        CHECK(!cmpt_dclosedir(token) && cmpt_dclosedir(token) == -EBADF);
+        CHECK(!cmpt_dclosedir(token));
+        other = cmpt_dopendir("C:\\", 0);
+        CHECK(other >= 0 && (other & PTOS_DIR_FDMASK) == (token & PTOS_DIR_FDMASK));
+        CHECK(cmpt_dreaddir(256, token, buf) == -EBADF);
+        CHECK(cmpt_drewinddir(token) == -EBADF && cmpt_dclosedir(token) == -EBADF);
+        CHECK(!cmpt_dreaddir(256, other, buf) && !cmpt_dclosedir(other));
     }
     return 0;
 }
@@ -97,7 +114,7 @@ static int batch_directory(void)
     static const char unicode[] = "Long document \xf0\x9f\x98\x80.txt";
     char msg[100];
     unsigned flags;
-    long fd = Fopen("C:\\BATCH", PTOS_DIR_OPEN);
+    long fd = Fopen("C:\\BATCH", FO_DIRECTORY);
     long unicode_fd = Fcreate("C:\\BATCH\\Long document \xf0\x9f\x98\x80.txt", 0);
     CHECK(fd >= 0 && unicode_fd >= 0 && Fclose(unicode_fd) == 0);
     for (flags = 0; flags <= (DENT_STAT | DENT_SHORTNAME); ++flags) {
@@ -139,7 +156,7 @@ static int batch_directory(void)
 static int directory_9p(void)
 {
     unsigned char buf[2048];
-    long fd = Fopen("Q:\\", PTOS_DIR_OPEN), n, off;
+    long fd = Fopen("Q:\\", FO_DIRECTORY), n, off;
     unsigned found = 0;
     uint64_t ids[2] = {0, 0};
     CHECK(fd >= 0);
@@ -203,6 +220,54 @@ static int forked_directory(void)
     return 0;
 }
 
+/* Read through both aliases on each side so two independently cloned Fdup
+ * aliases, a shared parent cursor, and a rewind all fail differently. */
+static int read_expected(short fd, const unsigned char *expected)
+{
+    struct ptos_dirent h;
+    unsigned char record[PTOS_DENT_MAX];
+    memcpy(&h, expected, sizeof(h));
+    return h.reclen <= sizeof(record) &&
+           Dreadents(fd, record, h.reclen, 0) == (long)h.reclen &&
+           !memcmp(record, expected, h.reclen);
+}
+
+static int forked_dirfd(const char *path)
+{
+    unsigned char records[1024];
+    struct ptos_dirent a, b, c;
+    long fd = Fopen(path, FO_DIRECTORY), alias, bytes, pid, status;
+    const unsigned char *second, *third;
+    CHECK(fd >= 0);
+    alias = Fdup(fd);
+    CHECK(alias >= 0);
+    bytes = Dreadents(fd, records, sizeof(records), 0);
+    CHECK(bytes >= (long)sizeof(a));
+    memcpy(&a, records, sizeof(a));
+    CHECK(a.reclen >= sizeof(a) && a.reclen + sizeof(b) <= (unsigned long)bytes);
+    second = records + a.reclen;
+    memcpy(&b, second, sizeof(b));
+    CHECK(b.reclen >= sizeof(b) && b.reclen + sizeof(c) <= (unsigned long)bytes - a.reclen);
+    third = second + b.reclen;
+    memcpy(&c, third, sizeof(c));
+    CHECK(c.reclen >= sizeof(c) && c.reclen <= (unsigned long)bytes - a.reclen - b.reclen);
+    CHECK(!Fseek(0, fd, 0) && read_expected(alias, records));
+    CHECK(Dreadents(fd, records, 1, 0) == PTOS_DIR_ERANGE);
+    pid = Pfork();
+    CHECK(pid >= 0);
+    if (!pid) {
+        int ok = read_expected(alias, second) && read_expected(fd, third) &&
+                 !Fseek(0, alias, 0) && read_expected(fd, records) &&
+                 !Fclose(alias) && !Fclose(fd);
+        _Exit(ok ? 0 : 1);
+    }
+    status = Pwaitpid(pid, 0, NULL);
+    CHECK(status >= 0 && (status >> 16) == pid && !(status & 0xffff));
+    CHECK(read_expected(fd, second) && read_expected(alias, third));
+    CHECK(!Fclose(fd) && !Fclose(alias));
+    return 0;
+}
+
 static int inherited_directory(void)
 {
     char keep[12], drop[12], capacity[12];
@@ -210,8 +275,8 @@ static int inherited_directory(void)
     char *env[] = { NULL };
     unsigned char buf[2048];
     struct ptos_dirent first;
-    long fd = Fopen("C:\\", PTOS_DIR_OPEN);
-    long marked = Fopen("C:\\", PTOS_DIR_OPEN | PTOS_DIR_CLOEXEC);
+    long fd = Fopen("C:\\", FO_DIRECTORY);
+    long marked = Fopen("C:\\", FO_DIRECTORY | FO_NOINHERIT);
     long total;
     CHECK(fd >= 0 && marked >= 0 && Fcntl(marked, 0, F_GETFD) == FD_CLOEXEC);
     total = Dreadents(fd, buf, sizeof(buf), 0);
@@ -222,7 +287,7 @@ static int inherited_directory(void)
     snprintf(drop, sizeof(drop), "%ld", marked);
     snprintf(capacity, sizeof(capacity), "%lu", (unsigned long)first.reclen);
     CHECK(spawnve(P_WAIT, args[0], args, env) == 0);
-    CHECK(Dreadents(fd, buf, sizeof(buf), 0) == total - (long)first.reclen);
+    CHECK(Dreadents(fd, buf, sizeof(buf), 0) == total);
     CHECK(!Fclose(fd) && !Fclose(marked));
     return 0;
 }
@@ -268,8 +333,10 @@ int main(int argc, char **argv)
 #endif
     CHECK(!directory_abi() && !batch_directory() && !forked_directory() && !inherited_directory());
 #if defined(__arm__) || defined(__m68k__)
-    CHECK(!directory_9p());
+    CHECK(!directory_9p() && !forked_dirfd("Q:\\"));
 #endif
+    CHECK(!forked_dirfd("C:\\BATCH"));
+    Cconws("Dreadents independent fork cursor and Fdup aliases: PASS\r\n");
     CHECK(dir && readdir(dir));
     rewinddir(dir);
     CHECK(readdir(dir) && !closedir(dir));
