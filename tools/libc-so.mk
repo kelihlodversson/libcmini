@@ -10,17 +10,6 @@ LIBC_SO_FLAGS := -DPTLIBC_SHARED -fPIC -ffunction-sections -fomit-frame-pointer 
                  $(filter -DSTDIO_%,$(CFLAGS))
 LIBC_SO_DIR := $(BUILDDIR)/shared/$(CMPT_SDK:%-=%)
 
-# Compile the C entry shim into the pTOS ELF startup object so that linking
-# elfcrt0.o -lc works with either libc.a or libc.so.
-define ELF_CRT_template
-$(1)/objs/elfcrt0.o: $(1)/objs/elfentry.o $(1)/objs/elfstart.o
-	$$(Q)$$(CC) $$(CFLAGS) -nostdlib -r -o $$@ $$(filter %.o,$$^)
-$(1)/objs/elfstart.o: $$(ARCHDIR)/elfcrt0.S
-	$$(Q)$$(CC) $$(CFLAGS) $$(INCLUDE) -MMD -MP -c $$< -o $$@
-$(1)/objs/elfentry.o: CFLAGS += -fPIC
-endef
-$(foreach dir,$(LIBDIRS),$(eval $(call ELF_CRT_template,$(dir))))
-
 define LIBC_SO_template
 $(1)/%.o: $(SRCDIR)/%.c Makefile tools/libc-so.mk tools/libcmpt.mk $(wildcard .config)
 	@mkdir -p $$(@D)

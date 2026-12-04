@@ -8,7 +8,8 @@
 C_SYMBOL_NAME(_start):
 	movl %esp, %edi
 	movl %edx, %esi
-	call C_SYMBOL_NAME(__libc_start_elf)
+	leal C_SYMBOL_NAME(main)(%rip), %edx
+	call C_SYMBOL_NAME(__libc_start_main)@PLT
 	ud2
 	.size C_SYMBOL_NAME(_start), .-C_SYMBOL_NAME(_start)
 	/* Link this object first so libc state precedes user preinitializers. */
