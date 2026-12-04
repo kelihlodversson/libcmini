@@ -93,19 +93,66 @@ long Dreadlabel(const char *p, char *out, short n)
 {
     assert(!strcmp(p, ".") && n >= 5); strcpy(out, "DISK"); return 0;
 }
-long Dxreaddir(short n, long handle, char *out, XATTR *attr, long *xret)
+long Fopen(const char *p, short mode)
+{
+    assert(mode == (PTOS_DIR_OPEN | PTOS_DIR_CLOEXEC));
+    return Dopendir(p, 0);
+}
+long Fclose(short fd) { return Dclosedir(fd); }
+long Fseek(long offset, short fd, short whence)
+{
+    assert(!offset && !whence);
+    return Drewinddir(fd);
+}
+
+static long cursor_record(long handle, void *buf)
 {
     static const char *names[] = {"SUBDIR", "ONE.TXT", "TWO.TXT"};
-    int pos = positions[handle]++;
-    assert(n >= 8);
+    struct ptos_dirent h = {0};
+    struct ptos_dirstat st = {0};
+    unsigned char *out = (unsigned char *)buf;
+    int pos;
+    pos = positions[handle]++;
     if (pos == 3) return -ENMFILES;
-    strcpy(out, names[pos]);
-    attr->st_attr = pos ? FA_CHANGED : FA_DIR;
-    attr->st_size = 100 + pos;
-    attr->st_mtim.u.d.date = 0x5821; attr->st_mtim.u.d.time = 0x1234;
-    *xret = 0;
-    return 0;
+    h.namelen = strlen(names[pos]);
+    h.stat_offset = 32;
+    h.flags = DENT_STAT;
+    h.reclen = h.stat_offset + sizeof(st);
+    st.attr = pos ? FA_CHANGED : FA_DIR;
+    st.size = 100 + pos;
+    st.mtime = 0x58211234;
+    memcpy(out, &h, sizeof(h));
+    memcpy(out + sizeof(h), names[pos], h.namelen + 1);
+    memcpy(out + h.stat_offset, &st, sizeof(st));
+    return h.reclen;
 }
+
+long test_Dcursor(short op, long handle, void *buf, unsigned long size)
+{
+    if (op == DCURSOR_OPEN) return Dopendir(buf, size);
+    if (op == DCURSOR_CLOSE) return Dclosedir(handle);
+    assert(op == DCURSOR_REWIND);
+    return Drewinddir(handle);
+}
+
+long Dreadents(short fd, void *out, unsigned long size, unsigned long flags)
+{
+    struct ptos_dirent h = { .reclen = 32, .flags = DENT_INO, .ino = 0x81234567, .namelen = 7 };
+    if (flags & DENT_CURSOR) {
+        struct ptos_cursor_request request;
+        memcpy(&request, out, sizeof(request));
+        assert(fd == -1 && size == PTOS_DENT_MAX && request.name_capacity >= 8);
+        return cursor_record(request.handle, out);
+    }
+    if (fd < 0) return open_error == -ENOSYS ? -ENOSYS : -EBADF;
+    assert(!flags && size >= 32);
+    if (positions[fd]++) return 0;
+    memcpy(out, &h, sizeof(h));
+    memcpy((char *)out + sizeof(h), "One.txt", 8);
+    return 32;
+}
+
+
 
 int main(void)
 {

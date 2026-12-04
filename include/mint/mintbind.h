@@ -11,8 +11,14 @@
 #endif
 
 #include <mint/pinfo.h>
+#include <mint/dreadents.h>
 
 __BEGIN_DECLS
+
+#define Dreadents(fd,buf,size,flags) \
+    ((long)trap_1_wwlll(GEMDOS_DREADENTS,(short)(fd),(long)(buf),(long)(size),(long)(flags)))
+#define Dcursor(op,arg,buf,size) \
+    ((long)trap_1_wwlll(GEMDOS_DCURSOR,(short)(op),(long)(arg),(long)(buf),(long)(size)))
 
 #define Pinfo(op,buf,size) \
     ((long)trap_1_wwll(GEMDOS_PINFO,(short)(op),(long)(buf),(long)(size)))

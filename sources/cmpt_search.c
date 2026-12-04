@@ -37,7 +37,7 @@ long cmpt_search_close(mint_dos_search *s)
 {
     if (!s->active) return 0;
     s->active = 0;
-    return Dclosedir(s->handle);
+    return cmpt_dclosedir(s->handle);
 }
 
 static long next_match(mint_dos_search *s, _DTA *d, int exact)
@@ -47,7 +47,7 @@ static long next_match(mint_dos_search *s, _DTA *d, int exact)
     long r, meta;
     if (!d) return -EFAULT;
     if (!s->active) return -ENMFILES;
-    while ((r = Dxreaddir(sizeof(name), s->handle, name, &attr, &meta)) == 0) {
+    while ((r = cmpt_dxreaddir(sizeof(name), s->handle, name, &attr, &meta)) == 0) {
         if (!matches(name, s->pattern)) continue;
         if (meta < 0) { r = meta; break; }
         if (attr.st_attr && !(attr.st_attr & (s->attributes | FA_CHANGED | FA_RDONLY)))
@@ -104,7 +104,7 @@ long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attribute
         have_label = r == 0;
         if ((attributes & (FA_LABEL | FA_DIR)) == FA_LABEL || (r < 0 && r != -ENOENT)) goto finish;
     }
-    r = Dopendir(dir, 1);
+    r = cmpt_dopendir(dir, 1);
     if (r < 0) goto finish;
     s->handle = r;
     s->active = 1;

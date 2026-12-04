@@ -1,5 +1,10 @@
 {
     global:
+        cmpt_dopendir;
+        cmpt_dreaddir;
+        cmpt_dxreaddir;
+        cmpt_drewinddir;
+        cmpt_dclosedir;
         cmpt_fgetdta;
         cmpt_fsetdta;
         cmpt_dta_first;

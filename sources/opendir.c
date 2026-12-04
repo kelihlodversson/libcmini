@@ -71,19 +71,31 @@ DIR *opendir(const char *path)
     DIR *d = calloc(1, sizeof(*d));
     long r;
     if (!d) return NULL;
-    r = Dopendir(path, 0);
-    if ((unsigned long)r < 0xff000000UL) {
-        d->handle = r;
-        d->status = _DIRHANDLE;
-        return d;
-    }
 #if defined(__m68k__) && !defined(PTLIBC_SHARED)
-    if (r == -ENOSYS) {
-        r = legacy_open(d, path);
-        if (r == 0) return d;
-        free(d->dirname);
-    }
+    /* Older kernels can ignore the Fopen sharing bits. Detect the opcode
+     * before opening a file on a kernel that cannot enforce directory type. */
+    if (Dreadents(-1, 0, 0, 0) == -ENOSYS) {
+        r = Dopendir(path, 0);
+        if ((unsigned long)r < 0xff000000UL) {
+            d->handle = r;
+            d->status = _DIRHANDLE;
+            return d;
+        }
+        if (r == -ENOSYS) {
+            r = legacy_open(d, path);
+            if (r == 0) return d;
+            free(d->dirname);
+        }
+    } else
 #endif
+    {
+        r = Fopen(path, PTOS_DIR_OPEN | PTOS_DIR_CLOEXEC);
+        if (r >= 0) {
+            d->handle = r;
+            d->status = _DIRENTS;
+            return d;
+        }
+    }
     free(d);
     __set_errno(-r);
     return NULL;

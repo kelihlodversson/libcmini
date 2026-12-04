@@ -6,6 +6,13 @@
 
 __BEGIN_DECLS
 
+struct xattr;
+long cmpt_dopendir(const char *, short);
+long cmpt_dreaddir(short, long, void *);
+long cmpt_dxreaddir(short, long, void *, struct xattr *, long *);
+long cmpt_drewinddir(long);
+long cmpt_dclosedir(long);
+
 /* Supply the valid native basepage of the program whose DTA is selected. */
 _DTA *cmpt_fgetdta(const BASEPAGE *basepage);
 void cmpt_fsetdta(BASEPAGE *basepage, _DTA *dta);
