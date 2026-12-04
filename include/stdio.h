@@ -117,6 +117,7 @@ extern FILE *stderr;
 
 /* File descriptor flags used with F_GETFD and F_SETFD.  */
 #define FD_CLOEXEC  1   /* Close on exec.  */
+#define FD_CLOFORK  2   /* Omit this descriptor from a forked process.  */
 
 #ifdef __USE_GNU
 # define F_DUPFD_CLOEXEC 1030   /* Duplicate file descriptor with

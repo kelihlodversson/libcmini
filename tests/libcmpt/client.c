@@ -236,11 +236,13 @@ static int forked_dirfd(const char *path)
 {
     unsigned char records[1024];
     struct ptos_dirent a, b, c;
-    long fd = Fopen(path, FO_DIRECTORY), alias, bytes, pid, status;
+    long fd = Fopen(path, FO_DIRECTORY), alias, hidden, bytes, pid, status;
     const unsigned char *second, *third;
     CHECK(fd >= 0);
     alias = Fdup(fd);
     CHECK(alias >= 0);
+    hidden = Fdup(fd);
+    CHECK(hidden >= 0 && !Fcntl(hidden, FD_CLOFORK | FD_CLOEXEC, F_SETFD));
     bytes = Dreadents(fd, records, sizeof(records), 0);
     CHECK(bytes >= (long)sizeof(a));
     memcpy(&a, records, sizeof(a));
@@ -256,13 +258,15 @@ static int forked_dirfd(const char *path)
     pid = Pfork();
     CHECK(pid >= 0);
     if (!pid) {
-        int ok = read_expected(alias, second) && read_expected(fd, third) &&
+        int ok = Fcntl(hidden, 0, F_GETFD) == -EBADF &&
+                 read_expected(alias, second) && read_expected(fd, third) &&
                  !Fseek(0, alias, 0) && read_expected(fd, records) &&
                  !Fclose(alias) && !Fclose(fd);
         _Exit(ok ? 0 : 1);
     }
     status = Pwaitpid(pid, 0, NULL);
     CHECK(status >= 0 && (status >> 16) == pid && !(status & 0xffff));
+    CHECK(Fcntl(hidden, 0, F_GETFD) == (FD_CLOFORK | FD_CLOEXEC) && !Fclose(hidden));
     CHECK(read_expected(fd, second) && read_expected(alias, third));
     CHECK(!Fclose(fd) && !Fclose(alias));
     return 0;
