@@ -1,4 +1,4 @@
-#if !defined(__m68k__)
+#if !defined(__m68k__) || defined(__ptos__)
 #include <mint/mintbind.h>
 #include <mint/cmpt.h>
 

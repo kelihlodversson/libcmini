@@ -9,11 +9,13 @@
 int main(void)
 {
     BASEPAGE guest = {0};
+    cmpt_search_set cursors = {0};
     mint_dos_search first = {0}, second = {0};
     _DTA a, b;
     char name[sizeof(a.dta_name)];
     _DTA *native = cmpt_fgetdta(_base);
 
+    CHECK(native == (_DTA *)_base->p_cmdlin);
     cmpt_fsetdta(&guest, &a);
     CHECK(cmpt_fgetdta(&guest) == &a && cmpt_fgetdta(_base) == native);
     CHECK(cmpt_fsfirst(&first, &a, "C:\\*.DAT", 0) == 0);
@@ -24,13 +26,13 @@ int main(void)
     CHECK(cmpt_fsnext(&first, &a) == 0 && strcmp(name, a.dta_name));
     CHECK(cmpt_fsnext(&first, &a) == -ENMFILES);
     CHECK(!cmpt_search_close(&second) && !cmpt_search_close(&second));
+    CHECK(!cmpt_dta_first(&cursors, &a, "C:\\*.DAT", 0));
+    CHECK(!cmpt_dta_next(&cursors, &a) && cmpt_dta_next(&cursors, &a) == -ENMFILES);
     CHECK(!cmpt_fpoll(NULL, 0, 0));
     CHECK(!cmpt_fselect(1, NULL, NULL, NULL));
     CHECK(!mint_dos_first(&first, &a, "C:\\ONE.DAT", 0));
     CHECK(!strcmp(a.dta_name, "ONE.DAT") && mint_dos_next(&first, &a) == -ENMFILES);
-#if !defined(__m68k__)
     CHECK(!Fpoll(NULL, 0, 0));
-#endif
     Cconws("libcmpt dynamic client: PASS\r\n");
     return 0;
 }

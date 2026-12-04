@@ -77,8 +77,12 @@ __BEGIN_DECLS
        (short)trap_1_w((short)(0x13))
 #define	       Dgetdrv()					       \
        (short)trap_1_w((short)(0x19))
+#if !defined(__m68k__) || defined(__ptos__)
+void Fsetdta(void *dta);
+#else
 #define	       Fsetdta(dta)					       \
        (void)trap_1_wl((short)(0x1A),(long)(dta))
+#endif
 
 /*
  * The next binding is not quite right if used in another than the usual ways:
@@ -122,8 +126,12 @@ __BEGIN_DECLS
        (short)trap_1_w((short)(0x2C))
 #define	       Tsettime(time)					       \
        (long)trap_1_ww((short)(0x2D),(short)(time))
+#if !defined(__m68k__) || defined(__ptos__)
+_DTA *Fgetdta(void);
+#else
 #define	       Fgetdta()					       \
        (_DTA *)trap_1_w((short)(0x2F))
+#endif
 #define	       Sversion()					       \
        (short)trap_1_w((short)(0x30))
 #define	       Ptermres(save,rv)				       \
@@ -183,7 +191,7 @@ long __libc_pexec(short mode, const char *prog, const char *tail, const char *en
 long Pexecve(short mode, const char *path, char *const argv[], char *const envp[]);
 #define	       Pterm(rv)					       \
        (void)trap_1_ww((short)(0x4C),(short)(rv))
-#ifndef __m68k__
+#if !defined(__m68k__) || defined(__ptos__)
 long Fsfirst(const char *filespec, short attr);
 long Fsnext(void);
 #else

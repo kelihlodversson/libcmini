@@ -60,10 +60,11 @@ Include `<mint/cmpt.h>` and link the dynamic executable with `-lcmpt -lc`. Stati
 | --- | --- |
 | `cmpt_fsetdta`, `cmpt_fgetdta` | Set and read `p_dta` in the explicit, valid guest `BASEPAGE`. The setter stores the supplied pointer, including NULL. The launcher initializes the guest's default DTA. |
 | `cmpt_fsfirst`, `cmpt_fsnext` | Supply a caller-owned, zero-initialized `mint_dos_search` and a native `_DTA` result buffer. Searches use native directory handles and return GEMDOS 8.3 names. Maintain one cursor per active DTA, serialize its use, and keep it when the guest selects another DTA. |
+| `cmpt_dta_first`, `cmpt_dta_next` | Use a zero-initialized `cmpt_search_set` per guest image to retain up to eight independent DTA searches. |
 | `cmpt_search_close` | Release an abandoned cursor on guest teardown. Replacing or exhausting a search also releases its directory handle. Closing an inactive cursor succeeds. |
 | `cmpt_fpoll`, `cmpt_fselect` | Implement legacy poll and select through `Fpoll_time64`. A negative poll timeout or zero select timeout waits indefinitely. Select masks contain 32 bits and may alias. |
 
-DTA selection and search continuation live entirely in userspace for callers of this API. Existing clients of the raw DTA traps still use the kernel's DTA during migration. Once those callers migrate, this API needs no per-process DTA in the kernel.
+Native pTOS source bindings keep DTA selection and search filters in userspace. A private fork inherits both. A new shared-VM PROCESS receives its own record. Plain `CLONE_VM` inherits the selected address, while `CLONE_COPY_ALL_HANDLES` starts with a null selection. Both start with fresh searches. Threads within one PROCESS share the record.
 
 OrthoTOS owns native m68k trap registration, argument decoding and legacy `Pexec`. ParaTOS owns emulated guest addresses and byte order. It can pass a native result buffer to the search functions and marshal its fields into the guest DTA. Loading `libcmpt.so` has no initialization or registration side effects.
 
@@ -96,7 +97,7 @@ On m68k, an `EINVFN` response selects historical `Pexec` with the same mode and 
 
 `opendir`, `readdir`, `rewinddir` and `closedir` use MiNT directory handles. In normal mode, `readdir` returns the directory index and long filename. On m68k, `opendir` falls back to classic `Fsfirst`/`Fsnext` when `Dopendir` returns `EINVFN`. Other open errors propagate through `errno`.
 
-On ARM and x32, legacy source can use `Fsfirst`/`Fsnext` through `<mint/osbind.h>`. Searches use the current DTA, return short aliases and DOS metadata, and release the handle on replacement or exhaustion. Emulators can explicitly own and close a search cursor through `<mint/dossearch.h>`.
+On native m68k, ARM and x32, legacy source can use `Fsfirst`/`Fsnext` through `<mint/osbind.h>`. Searches use the current DTA, return short aliases and DOS metadata, and release the handle on replacement or exhaustion. Emulators can explicitly own and close a search cursor through `<mint/dossearch.h>`.
 
 ## Testing and contributing
 

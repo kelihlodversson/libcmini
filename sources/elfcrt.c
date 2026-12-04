@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <mint/mintbind.h>
+#include <mint/runtime_context.h>
 #include "lib.h"
 
 #define AT_BASE 7
@@ -59,6 +59,8 @@ void __CDECL __libc_elf_publish_vectors(uint32_t argc, char **argv, char **envp)
     }
     if (i == 32 || !_base || entry_type > PTOS_ENTRY_ACCESSORY)
         no_startup();
+    _base->p_dta = _base->p_cmdlin;
+    (void)mint_runtime_bind(_base);
     startup_entry_type = entry_type;
     _app = entry_type != PTOS_ENTRY_ACCESSORY;
     __libc_argc = argc;

@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "mint").mkdir()
     (work / "bits").mkdir()
     (work / "bits/dirent.h").symlink_to(root / "include/bits/dirent.h")
-    for header in ("basepage.h", "dossearch.h", "cmpt.h", "poll.h"):
+    for header in ("basepage.h", "dossearch.h", "cmpt.h", "poll.h", "runtime_context.h"):
         (work / "mint" / header).symlink_to(root / "include/mint" / header)
     (work / "mint/ostruct.h").write_text("""
 #pragma once
@@ -45,7 +45,8 @@ typedef struct { int st_attr; long st_size;
     struct { union { struct { unsigned short time, date; } d; } u; } st_mtim;
 } XATTR;
 long Fsfirst(const char *, short); long Fsnext(void);
-_DTA *Fgetdta(void); void Fsetdta(_DTA *); int Dgetdrv(void);
+_DTA *Fgetdta(void); void Fsetdta(void *);
+long Ssystem(short, const void *, long); int Dgetdrv(void);
 long Dgetpath(char *, short); long Pgetpid(void);
 long Dopendir(const char *, short); long Dreaddir(short, long, void *);
 long Drewinddir(long); long Dclosedir(long);
@@ -54,7 +55,7 @@ long Dreadlabel(const char *, char *, short);
 long Malloc(long); long Mfree(void *);
 """)
     for classic in (False, True):
-        sources = ["opendir", "readdir", "rewinddi", "closedir", "dossearch", "cmpt_search", "cmpt_dta"]
+        sources = ["opendir", "readdir", "rewinddi", "closedir", "dossearch", "cmpt_search", "cmpt_search_set", "cmpt_dta"]
         if not classic:
             sources += ["fsfirst"]
         flags = ["-D__m68k__"] if classic else []
