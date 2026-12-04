@@ -10,6 +10,7 @@
 #include <mint/osbind.h>
 #include <mint/mintbind.h>
 #include "lib.h"
+#include "classic_directory.h"
 
 #ifndef _REALO_NOATIME
 #define _REALO_NOATIME    0x000004               /* Do not set atime.  */
@@ -118,7 +119,7 @@ static int _open_v(const char *_filename, int iomode, va_list argp)
 			return -1;
 		}
 #if defined(__m68k__) && !defined(PTLIBC_SHARED)
-		if (Dreadents(-1, 0, 0, 0) == -ENOSYS) {
+		if (classic_directory()) {
 			__set_errno(ENOSYS);
 			return -1;
 		}

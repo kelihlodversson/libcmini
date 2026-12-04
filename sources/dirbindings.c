@@ -2,14 +2,7 @@
  * operating systems predating the native pTOS directory ABI. */
 #include <mint/mintbind.h>
 #include <mint/cmpt.h>
-#include <errno.h>
-
-#if defined(__m68k__) && !defined(PTLIBC_SHARED)
-static int classic_directory(void)
-{
-    return Dreadents(-1, 0, 0, 0) == -ENOSYS;
-}
-#endif
+#include "classic_directory.h"
 
 long Dopendir(const char *path, short mode)
 {

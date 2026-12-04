@@ -17,6 +17,7 @@
 #define __LIBC_DIR_TRAPS 1
 #include <mint/mintbind.h>
 #include "lib.h"
+#include "classic_directory.h"
 
 
 #if defined(__m68k__) && !defined(PTLIBC_SHARED)
@@ -74,7 +75,7 @@ DIR *opendir(const char *path)
 #if defined(__m68k__) && !defined(PTLIBC_SHARED)
     /* Older kernels can ignore the Fopen sharing bits. Detect the opcode
      * before opening a file on a kernel that cannot enforce directory type. */
-    if (Dreadents(-1, 0, 0, 0) == -ENOSYS) {
+    if (classic_directory()) {
         r = Dopendir(path, 0);
         if ((unsigned long)r < 0xff000000UL) {
             d->handle = r;
