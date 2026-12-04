@@ -279,6 +279,10 @@ int main(void)
         assert(!cmpt_dta_next(&set, &b) && !strcmp(b.dta_name, "TWO.TXT"));
         assert(cmpt_dta_next(&set, &a) == -ENMFILES);
         assert(cmpt_dta_next(&set, &b) == -ENMFILES);
+        memset(&set, 0, sizeof(set)); /* relaunch at the same address */
+        assert(!cmpt_dta_first(&set, &a, "*.TXT", 0));
+        assert(cmpt_dta_next(&set, &stale) == -ENMFILES);
+        assert(!cmpt_dta_next(&set, &a) && cmpt_dta_next(&set, &a) == -ENMFILES);
     }
     {
         cmpt_search_set set = {0};

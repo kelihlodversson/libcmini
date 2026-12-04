@@ -9,6 +9,21 @@ struct search_ref {
 };
 typedef char search_ref_fits_dta[sizeof(struct search_ref) <= sizeof(((_DTA *)0)->dta_buf) ? 1 : -1];
 
+/* Shared-VM guests can reinitialize a search set at the same address.
+ * Private forks inherit the issued references even if the runtime record
+ * moves. Keep the sequence with the library image, outside the reset set. */
+static uint32_t last_generation;
+static unsigned char sequence_lock;
+
+static uint32_t new_generation(void)
+{
+    uint32_t generation = 0;
+    while (__atomic_test_and_set(&sequence_lock, __ATOMIC_ACQUIRE)) {}
+    if (last_generation != UINT32_MAX) generation = ++last_generation;
+    __atomic_clear(&sequence_lock, __ATOMIC_RELEASE);
+    return generation;
+}
+
 /* order[0..used) is a permutation of the initialized slots, newest first.
  * Only metadata is locked. Directory operations can block. */
 static long run(cmpt_search_set *set, _DTA *dta, const char *path, short attr,
@@ -26,7 +41,7 @@ static long run(cmpt_search_set *set, _DTA *dta, const char *path, short attr,
         for (pos = 0; pos < set->used; pos++)
             if (set->slots[set->order[pos]].dta == dta) break;
     } else {
-        if (ref.scope != (uintptr_t)set || ref.slot >= set->used ||
+        if (ref.scope != (uintptr_t)&last_generation || ref.slot >= set->used ||
             !set->slots[ref.slot].dta ||
             ref.generation != set->slots[ref.slot].saved.generation) {
             __atomic_clear(&set->lock, __ATOMIC_RELEASE);
@@ -62,7 +77,7 @@ static long run(cmpt_search_set *set, _DTA *dta, const char *path, short attr,
         __atomic_clear(&set->lock, __ATOMIC_RELEASE);
         return -EACCES;
     }
-    if (first && set->slots[index].saved.generation == UINT32_MAX) {
+    if (first && !(ref.generation = new_generation())) {
         __atomic_clear(&set->lock, __ATOMIC_RELEASE);
         return -ERANGE;
     }
@@ -74,9 +89,9 @@ static long run(cmpt_search_set *set, _DTA *dta, const char *path, short attr,
     }
     set->slots[index].busy = 1;
     if (first) {
-        ref.scope = (uintptr_t)set;
+        ref.scope = (uintptr_t)&last_generation;
         ref.slot = index;
-        ref.generation = ++set->slots[index].saved.generation;
+        set->slots[index].saved.generation = ref.generation;
         set->slots[index].dta = dta;
     }
     while (pos) {
