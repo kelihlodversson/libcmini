@@ -175,6 +175,34 @@ static int directory_9p(void)
 }
 #endif
 
+/* A private fork inherits the next legacy entry, including a pending entry
+ * after ERANGE. Child reads and close must leave the parent at that entry. */
+static int forked_directory(void)
+{
+    char first[16], second[16], actual[16];
+    long token = cmpt_dopendir("C:\\BATCH", 1);
+    long pid, result;
+    CHECK(token > 0);
+    CHECK(!cmpt_dreaddir(sizeof(first), token, first));
+    CHECK(!cmpt_dreaddir(sizeof(second), token, second));
+    CHECK(strcmp(first, second) && !cmpt_drewinddir(token));
+    CHECK(!cmpt_dreaddir(sizeof(actual), token, actual) && !strcmp(actual, first));
+    CHECK(cmpt_dreaddir(1, token, actual) == PTOS_DIR_ERANGE);
+    pid = Pfork();
+    CHECK(pid >= 0);
+    if (!pid) {
+        int ok = !cmpt_dreaddir(sizeof(actual), token, actual) &&
+                 !strcmp(actual, second) && !cmpt_dclosedir(token);
+        _Exit(ok ? 0 : 1);
+    }
+    result = Pwaitpid(pid, 0, NULL);
+    CHECK(result >= 0 && (result >> 16) == pid && !(result & 0xffff));
+    CHECK(!cmpt_dreaddir(sizeof(actual), token, actual) && !strcmp(actual, second));
+    CHECK(!cmpt_dclosedir(token));
+    Cconws("Legacy directory fork after first entry: PASS\r\n");
+    return 0;
+}
+
 static int inherited_directory(void)
 {
     char keep[12], drop[12], capacity[12];
@@ -238,7 +266,7 @@ int main(int argc, char **argv)
     CHECK(snprintf(name, sizeof(name), "%d", 17) == 2 && !strcmp(name, "17"));
     CHECK(strtod("1.5", NULL) == 1.5);
 #endif
-    CHECK(!directory_abi() && !batch_directory() && !inherited_directory());
+    CHECK(!directory_abi() && !batch_directory() && !forked_directory() && !inherited_directory());
 #if defined(__arm__) || defined(__m68k__)
     CHECK(!directory_9p());
 #endif

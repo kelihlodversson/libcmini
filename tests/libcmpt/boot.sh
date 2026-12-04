@@ -54,7 +54,11 @@ if [ -n "${QEMU_DATA_DIR:-}" ]; then set -- "$@" -L "$QEMU_DATA_DIR"; fi
 "$@" -nic none -display none -monitor none -serial "file:$work/serial" &
 pid=$!
 for i in $(seq 1 60); do
-    if grep -F 'libcmpt dynamic client: PASS' "$work/serial" 2>/dev/null; then grep -F 'Dreadents flags' "$work/serial"; exit 0; fi
+    if grep -F 'libcmpt dynamic client: PASS' "$work/serial" 2>/dev/null; then
+        grep -F 'Legacy directory fork after first entry: PASS' "$work/serial"
+        grep -F 'Dreadents flags' "$work/serial"
+        exit 0
+    fi
     grep -Fq 'libcmpt failed:' "$work/serial" 2>/dev/null && break
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
