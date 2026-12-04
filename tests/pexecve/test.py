@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory() as directory:
     build = Path(directory)
     (build / "mint").mkdir()
-    (build / "mint/ostruct.h").touch()
     trap_header = (
         "long test_trap(short, short, long, long, long);\n"
         "#define trap_1_wwlll test_trap\n"

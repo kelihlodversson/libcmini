@@ -10,6 +10,9 @@
 #include <string.h>
 #include <unistd.h>
 #include <mint/mintbind.h>
+#ifdef __ptos__
+#include <mint/runtime_context.h>
+#endif
 #include "lib.h"
 
 extern int main (int, char **, char **);
@@ -269,6 +272,10 @@ static long parseargs(BASEPAGE *bp) {
 	char *null_list = 0;
 	/* flag to indicate desktop-style arg. passing */
 	long desktoparg;
+
+#ifdef __ptos__
+	(void)mint_runtime_current(bp);
+#endif
 
 	/* handle the environment first */
 
