@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "mint").mkdir()
     (work / "bits").mkdir()
     (work / "bits/dirent.h").symlink_to(root / "include/bits/dirent.h")
-    for header in ("basepage.h", "dossearch.h", "cmpt.h", "poll.h", "runtime_context.h"):
+    for header in ("basepage.h", "dossearch.h", "cmpt.h", "poll.h", "pinfo.h", "runtime_context.h"):
         (work / "mint" / header).symlink_to(root / "include/mint" / header)
     (work / "mint/ostruct.h").write_text("""
 #pragma once
@@ -46,7 +46,7 @@ typedef struct { int st_attr; long st_size;
 } XATTR;
 long Fsfirst(const char *, short); long Fsnext(void);
 _DTA *Fgetdta(void); void Fsetdta(void *);
-long Ssystem(short, const void *, long); int Dgetdrv(void);
+long Pinfo(short, void *, long); int Dgetdrv(void);
 long Dgetpath(char *, short); long Pgetpid(void);
 long Dopendir(const char *, short); long Dreaddir(short, long, void *);
 long Drewinddir(long); long Dclosedir(long);

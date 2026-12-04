@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <mint/cmpt.h>
+#include <mint/pinfo.h>
 #include <dirent.h>
 #include <errno.h>
 #include <mint/mintbind.h>
@@ -35,9 +36,12 @@ void Fsetdta(void *p) { dta = p; }
 #else
 static BASEPAGE bp;
 BASEPAGE *_base = &bp;
-long Ssystem(short mode, const void *address, long prefix)
+long Pinfo(short op, void *buf, long size)
 {
-    assert(mode == -11 && address == &bp && prefix > 0);
+    struct pinfo_runtime *info = buf;
+    assert(op == PINFO_RUNTIME_REGISTER && size == sizeof(*info));
+    assert(info->image_base == (uint32_t)(uintptr_t)&bp && info->inherit_bytes > 0);
+    info->override_address = 0;
     return 0;
 }
 #endif

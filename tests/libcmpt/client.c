@@ -1,6 +1,7 @@
 /* Run as an ELF client on a volume containing ONE.DAT and TWO.DAT. */
 #include <mint/cmpt.h>
 #include <mint/mintbind.h>
+#include <mint/runtime_context.h>
 #include <errno.h>
 #include <dirent.h>
 #include <process.h>
@@ -22,6 +23,20 @@ int main(void)
     char *args[] = { "ABSENT.TOS", NULL };
     char *env[] = { NULL };
     DIR *dir = opendir("C:\\");
+    struct pinfo_runtime info = { 1, 2, 3 };
+    CHECK(Pinfo(PINFO_RUNTIME_GET, &info, sizeof(info)) == 0);
+    CHECK(!info.image_base && !info.inherit_bytes && !info.override_address);
+    CHECK(Pinfo(99, &info, sizeof(info)) == -ENOSYS);
+    CHECK(Pinfo(PINFO_RUNTIME_GET, &info, sizeof(info) - 1) == -EINVAL);
+    CHECK(Pinfo(PINFO_RUNTIME_GET, NULL, sizeof(info)) == -EFAULT);
+    CHECK(Pinfo(PINFO_RUNTIME_REGISTER, &info, sizeof(info)) == -EINVAL);
+    info.image_base = (uint32_t)(uintptr_t)_base;
+    info.inherit_bytes = MINT_RUNTIME_PREFIX;
+    CHECK(Pinfo(PINFO_RUNTIME_REGISTER, &info, sizeof(info)) == 0 && !info.override_address);
+    CHECK(Pinfo(PINFO_RUNTIME_BIND, &info, sizeof(info)) == 0 && !info.override_address);
+    info.image_base = UINT32_MAX;
+    info.override_address = 1;
+    CHECK(Pinfo(PINFO_RUNTIME_BIND, &info, sizeof(info)) == -EFAULT && info.override_address == 1);
 #if defined(TEST_SHARED_LIBC) && defined(__m68k__)
     /* Even integer formatting must run on a 68030 without a 68882. */
     CHECK(snprintf(name, sizeof(name), "%d", 17) == 2 && !strcmp(name, "17"));

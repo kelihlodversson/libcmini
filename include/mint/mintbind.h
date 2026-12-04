@@ -10,7 +10,12 @@
 # include <mint/osbind.h>
 #endif
 
+#include <mint/pinfo.h>
+
 __BEGIN_DECLS
+
+#define Pinfo(op,buf,size) \
+    ((long)trap_1_wwll(GEMDOS_PINFO,(short)(op),(long)(buf),(long)(size)))
 
 /* pTOS managed PROCESS-group exit. Older kernels return EINVFN/EINVAL.
  * Keep raw Pterm unchanged: it can be a THREAD-only operation. */
