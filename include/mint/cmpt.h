@@ -8,6 +8,9 @@ __BEGIN_DECLS
 
 struct xattr;
 long cmpt_dopendir(const char *, short);
+/* Private variants open a close-on-fork backing descriptor for emulators
+ * whose staged child starts a fresh directory or search registry. */
+long cmpt_dopendir_private(const char *, short);
 long cmpt_dreaddir(short, long, void *);
 long cmpt_dxreaddir(short, long, void *, struct xattr *, long *);
 long cmpt_drewinddir(long);
@@ -21,6 +24,7 @@ void cmpt_fsetdta(BASEPAGE *basepage, _DTA *dta);
  * result buffer, which may be marshaled back to an emulated guest. */
 long cmpt_fsfirst(mint_dos_search *search, _DTA *dta,
                   const char *path, short attributes);
+long cmpt_fsfirst_private(mint_dos_search *, _DTA *, const char *, short);
 long cmpt_fsnext(mint_dos_search *search, _DTA *dta);
 long cmpt_search_close(mint_dos_search *search);
 
@@ -37,6 +41,7 @@ typedef struct {
 } cmpt_search_set;
 
 long cmpt_dta_first(cmpt_search_set *, _DTA *, const char *, short);
+long cmpt_dta_first_private(cmpt_search_set *, _DTA *, const char *, short);
 long cmpt_dta_next(cmpt_search_set *, _DTA *);
 
 long cmpt_fpoll(POLLFD *fds, uint32_t nfds, int32_t timeout_ms);

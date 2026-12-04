@@ -1,6 +1,7 @@
 {
     global:
         cmpt_dopendir;
+        cmpt_dopendir_private;
         cmpt_dreaddir;
         cmpt_dxreaddir;
         cmpt_drewinddir;
@@ -8,8 +9,10 @@
         cmpt_fgetdta;
         cmpt_fsetdta;
         cmpt_dta_first;
+        cmpt_dta_first_private;
         cmpt_dta_next;
         cmpt_fsfirst;
+        cmpt_fsfirst_private;
         cmpt_fsnext;
         cmpt_search_close;
         cmpt_fpoll;

@@ -94,10 +94,12 @@ long Dreadlabel(const char *p, char *out, short n)
     assert(!strcmp(p, ".") && n >= 5); strcpy(out, "DISK"); return 0;
 }
 static int short_mode[64];
+static int expect_private;
 long Fopen(const char *p, short mode)
 {
     long fd;
-    assert((mode & ~FO_SHORTNAME) == (FO_DIRECTORY | FO_NOINHERIT));
+    assert((mode & ~FO_SHORTNAME) == (FO_DIRECTORY | FO_NOINHERIT |
+                                      (expect_private ? FO_CLOFORK : 0)));
     fd = Dopendir(p, !!(mode & FO_SHORTNAME));
     if (fd >= 0) short_mode[fd] = !!(mode & FO_SHORTNAME);
     return fd;
@@ -247,6 +249,15 @@ int main(void)
         assert(cmpt_dta_next(&set, &buffers[1]) == -ENMFILES);
         for (i = 0; i < 9; i++)
             while (!cmpt_dta_next(&set, &buffers[i])) {}
+    }
+    {
+        cmpt_search_set set = {0};
+        _DTA d;
+        expect_private = 1;
+        assert(!cmpt_dta_first_private(&set, &d, "*.TXT", 0));
+        expect_private = 0;
+        assert(!cmpt_dta_next(&set, &d));
+        assert(cmpt_dta_next(&set, &d) == -ENMFILES);
     }
     assert(opened == closed);
     return 0;

@@ -82,6 +82,7 @@ Include `<mint/cmpt.h>` and link with `-lcmpt -lc` for the standard ABI. On m68k
 | `cmpt_dopendir`, `cmpt_dreaddir`, `cmpt_dxreaddir`, `cmpt_drewinddir`, `cmpt_dclosedir` | Historical MiNT directory tokens, modes, errors and XATTR layout. Cursor positions are independent after a private fork. |
 | `cmpt_fsfirst`, `cmpt_fsnext` | Supply a caller-owned, zero-initialized `mint_dos_search` and a native `_DTA` result buffer. Searches use native directory handles and return GEMDOS 8.3 names. Maintain one cursor per active DTA, serialize its use, and keep it when the guest selects another DTA. |
 | `cmpt_dta_first`, `cmpt_dta_next` | Use a zero-initialized `cmpt_search_set` per guest image to retain up to eight independent DTA searches. |
+| `cmpt_dopendir_private`, `cmpt_fsfirst_private`, `cmpt_dta_first_private` | Use these for emulator-owned handles or searches when a child starts with a fresh registry. They open the backing descriptor with `FO_CLOFORK` and `FO_NOINHERIT` in the same call. Read, rewind and close use the ordinary functions. |
 | `cmpt_search_close` | Release an abandoned cursor on guest teardown. Replacing or exhausting a search also releases its directory handle. Closing an inactive cursor succeeds. |
 | `cmpt_fpoll`, `cmpt_fselect` | Implement legacy poll and select through `Fpoll_time64`. A negative poll timeout or zero select timeout waits indefinitely. Select masks contain 32 bits and may alias. |
 

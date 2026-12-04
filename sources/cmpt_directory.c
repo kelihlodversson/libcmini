@@ -5,11 +5,11 @@
 #include <mint/atari_charset.h>
 #include <string.h>
 
-long cmpt_dopendir(const char *path, short mode)
+static long open_directory(const char *path, short mode, short flags)
 {
     long fd, key;
     if (mode != 0 && mode != 1) return PTOS_DIR_ERANGE;
-    fd = Fopen(path, FO_DIRECTORY | FO_NOINHERIT | (mode ? FO_SHORTNAME : 0));
+    fd = Fopen(path, FO_DIRECTORY | FO_NOINHERIT | flags | (mode ? FO_SHORTNAME : 0));
     if (fd < 0) return fd;
     key = Fcntl(fd, 0, PTOS_F_DIRKEY);
     if (key < 0 || fd > PTOS_DIR_FDMASK) {
@@ -17,6 +17,16 @@ long cmpt_dopendir(const char *path, short mode)
         return key < 0 ? key : PTOS_DIR_ERANGE;
     }
     return key | fd;
+}
+
+long cmpt_dopendir(const char *path, short mode)
+{
+    return open_directory(path, mode, 0);
+}
+
+long cmpt_dopendir_private(const char *path, short mode)
+{
+    return open_directory(path, mode, FO_CLOFORK);
 }
 
 static long directory_fd(long token)

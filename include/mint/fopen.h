@@ -6,5 +6,7 @@
 #define FO_NOINHERIT 0x0080
 /* Select the provider's 8.3 namespace with FO_DIRECTORY. */
 #define FO_SHORTNAME 0x1000
+/* With FO_DIRECTORY, omit this binding when cloning a process. */
+#define FO_CLOFORK   0x2000
 
 #endif

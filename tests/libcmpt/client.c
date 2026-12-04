@@ -237,8 +237,9 @@ static int forked_dirfd(const char *path)
     unsigned char records[1024];
     struct ptos_dirent a, b, c;
     long fd = Fopen(path, FO_DIRECTORY), alias, hidden, bytes, pid, status;
+    long private_dir = cmpt_dopendir_private(path, 0);
     const unsigned char *second, *third;
-    CHECK(fd >= 0);
+    CHECK(fd >= 0 && private_dir >= 0);
     alias = Fdup(fd);
     CHECK(alias >= 0);
     hidden = Fdup(fd);
@@ -259,6 +260,7 @@ static int forked_dirfd(const char *path)
     CHECK(pid >= 0);
     if (!pid) {
         int ok = Fcntl(hidden, 0, F_GETFD) == -EBADF &&
+                 cmpt_dclosedir(private_dir) == -EBADF &&
                  read_expected(alias, second) && read_expected(fd, third) &&
                  !Fseek(0, alias, 0) && read_expected(fd, records) &&
                  !Fclose(alias) && !Fclose(fd);
@@ -267,6 +269,7 @@ static int forked_dirfd(const char *path)
     status = Pwaitpid(pid, 0, NULL);
     CHECK(status >= 0 && (status >> 16) == pid && !(status & 0xffff));
     CHECK(Fcntl(hidden, 0, F_GETFD) == (FD_CLOFORK | FD_CLOEXEC) && !Fclose(hidden));
+    CHECK(!cmpt_dclosedir(private_dir));
     CHECK(read_expected(fd, second) && read_expected(alias, third));
     CHECK(!Fclose(fd) && !Fclose(alias));
     return 0;
@@ -352,12 +355,16 @@ int main(int argc, char **argv)
     CHECK(cmpt_fsfirst(&first, &a, "C:\\*.DAT", 0) == 0);
     strcpy(name, a.dta_name);
     cmpt_fsetdta(&guest, &b);
-    CHECK(cmpt_fsfirst(&second, cmpt_fgetdta(&guest), "C:\\*.DAT", 0) == 0);
+    CHECK(cmpt_fsfirst_private(&second, cmpt_fgetdta(&guest), "C:\\*.DAT", 0) == 0);
+    CHECK(Fcntl(first.handle & PTOS_DIR_FDMASK, 0, F_GETFD) == FD_CLOEXEC);
+    CHECK(Fcntl(second.handle & PTOS_DIR_FDMASK, 0, F_GETFD) == (FD_CLOEXEC | FD_CLOFORK));
     CHECK(!strcmp(name, b.dta_name));
     CHECK(cmpt_fsnext(&first, &a) == 0 && strcmp(name, a.dta_name));
     CHECK(cmpt_fsnext(&first, &a) == -ENMFILES);
     CHECK(!cmpt_search_close(&second) && !cmpt_search_close(&second));
     CHECK(!cmpt_dta_first(&cursors, &a, "C:\\*.DAT", 0));
+    CHECK(!cmpt_dta_next(&cursors, &a) && cmpt_dta_next(&cursors, &a) == -ENMFILES);
+    CHECK(!cmpt_dta_first_private(&cursors, &a, "C:\\*.DAT", 0));
     CHECK(!cmpt_dta_next(&cursors, &a) && cmpt_dta_next(&cursors, &a) == -ENMFILES);
     CHECK(!cmpt_fpoll(NULL, 0, 0));
     CHECK(!cmpt_fselect(1, NULL, NULL, NULL));

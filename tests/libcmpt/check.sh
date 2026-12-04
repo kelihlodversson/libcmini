@@ -24,7 +24,7 @@ case "$abi" in
     *) echo "Unknown userspace ABI: $abi" >&2; exit 2 ;;
 esac
 so="$stage/lib/lib$name.so"
-expected='cmpt_dclosedir cmpt_dopendir cmpt_dreaddir cmpt_drewinddir cmpt_dta_first cmpt_dta_next cmpt_dxreaddir cmpt_fgetdta cmpt_fpoll cmpt_fselect cmpt_fsetdta cmpt_fsfirst cmpt_fsnext cmpt_search_close'
+expected='cmpt_dclosedir cmpt_dopendir cmpt_dopendir_private cmpt_dreaddir cmpt_drewinddir cmpt_dta_first cmpt_dta_first_private cmpt_dta_next cmpt_dxreaddir cmpt_fgetdta cmpt_fpoll cmpt_fselect cmpt_fsetdta cmpt_fsfirst cmpt_fsfirst_private cmpt_fsnext cmpt_search_close'
 symbols=$("${prefix}nm" -D --defined-only --format=posix "$so" | awk '{print $1}' | LC_ALL=C sort)
 test "$symbols" = "$(printf '%s\n' $expected)"
 test -z "$("${prefix}nm" -Du "$so")"

@@ -74,7 +74,8 @@ long cmpt_fsnext(mint_dos_search *s, _DTA *d)
     return next_match(s, d, 0);
 }
 
-long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+static long search_first(mint_dos_search *s, _DTA *d, const char *path, short attributes,
+                         long (*open_directory)(const char *, short))
 {
     const char *p, *leaf = path;
     char local[128], *dir = local, label[14];
@@ -104,7 +105,7 @@ long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attribute
         have_label = r == 0;
         if ((attributes & (FA_LABEL | FA_DIR)) == FA_LABEL || (r < 0 && r != -ENOENT)) goto finish;
     }
-    r = cmpt_dopendir(dir, 1);
+    r = open_directory(dir, 1);
     if (r < 0) goto finish;
     s->handle = r;
     s->active = 1;
@@ -118,4 +119,14 @@ finish:
         strcpy(d->dta_name, label);
     }
     return r;
+}
+
+long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+{
+    return search_first(s, d, path, attributes, cmpt_dopendir);
+}
+
+long cmpt_fsfirst_private(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+{
+    return search_first(s, d, path, attributes, cmpt_dopendir_private);
 }
