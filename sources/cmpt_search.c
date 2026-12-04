@@ -1,6 +1,6 @@
 /* GEMDOS 8.3 searches implemented over MiNT directory handles. */
 #include <mint/cmpt.h>
-#include <mint/mintbind.h>
+#include "cmpt_directory.h"
 #include <errno.h>
 #include <string.h>
 
@@ -44,29 +44,41 @@ static long next_match(mint_dos_search *s, _DTA *d, int exact)
 {
     XATTR attr;
     char name[sizeof(d->dta_name)];
-    long r, meta;
+    unsigned char *scratch;
+    long fd, address, r, meta;
     if (!d) return -EFAULT;
     if (!s->active) return -ENMFILES;
-    while ((r = cmpt_dxreaddir(sizeof(name), s->handle, name, &attr, &meta)) == 0) {
+    fd = __cmpt_directory_fd(s->handle);
+    if (fd < 0) {
+        s->active = 0;
+        return fd;
+    }
+    address = Malloc(PTOS_DENT_MAX);
+    if (address <= 0) {
+        cmpt_search_close(s);
+        return address ? address : -ENOMEM;
+    }
+    scratch = (unsigned char *)address;
+    while ((r = __cmpt_read_entry(fd, s->handle, scratch, sizeof(name), name,
+                                  &attr, &meta)) == 0) {
         if (!matches(name, s->pattern)) continue;
         if (meta < 0) { r = meta; break; }
         if (attr.st_attr && !(attr.st_attr & (s->attributes | FA_CHANGED | FA_RDONLY)))
             continue;
-        if (exact) {
-            r = cmpt_search_close(s);
-            if (r < 0) return r;
-        }
+        if (exact && (r = cmpt_search_close(s)) < 0) break;
         d->dta_attribute = (char)attr.st_attr;
         d->dta_size = attr.st_size;
         d->dta_date = attr.st_mtim.u.d.date;
         d->dta_time = attr.st_mtim.u.d.time;
         strcpy(d->dta_name, name);
-        return 0;
+        break;
     }
-    {
+    Mfree(scratch);
+    if (r < 0) {
         long closed = cmpt_search_close(s);
         return r == -ENMFILES && closed < 0 ? closed : r;
     }
+    return 0;
 }
 
 long cmpt_fsnext(mint_dos_search *s, _DTA *d)

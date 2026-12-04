@@ -14,10 +14,11 @@ static _DTA original, *dta = &original;
 static long open_error, opened, closed;
 static int positions[64];
 static const char *expected_dir = ".";
-static int deny_allocation, allocations;
+static int deny_allocation, allocations, allocation_calls, key_calls, entry_reads;
 
 long Malloc(long size)
 {
+    allocation_calls++;
     if (deny_allocation) return 0;
     allocations++;
     return (long)malloc(size);
@@ -135,6 +136,7 @@ static long cursor_record(long handle, void *buf)
 
 long Fcntl(short fd, long arg, short cmd)
 {
+    key_calls++;
     assert(!arg && cmd == PTOS_F_DIRKEY);
     if (fd < 1 || fd > opened || positions[fd] < 0) return -EBADF;
     return ((long)fd << 8) | (short_mode[fd] ? PTOS_DIR_SHORTKEY : 0);
@@ -144,6 +146,7 @@ long Dreadents(short fd, void *out, unsigned long size, unsigned long flags)
 {
     struct ptos_dirent h = { .reclen = 32, .flags = DENT_INO, .ino = 0x81234567, .namelen = 7 };
     if (flags & DENT_SINGLE) {
+        entry_reads++;
         assert(fd > 0 && size == PTOS_DENT_MAX && (flags >> 16) >= 8);
         return cursor_record(fd, out);
     }
@@ -237,6 +240,26 @@ int main(void)
         assert(!cmpt_fsfirst(&first, &one, path, 0));
         expected_dir = ".";
         assert(!allocations && !first.active);
+    }
+    {
+        mint_dos_search scan = {0};
+        _DTA result = {0}, saved;
+        allocation_calls = key_calls = entry_reads = 0;
+        assert(!cmpt_fsfirst(&scan, &result, "T?O.TXT", 0));
+        assert(!strcmp(result.dta_name, "TWO.TXT") && entry_reads == 3);
+        /* Fopen's key lookup and one validation for the entire scan. */
+        assert(key_calls == 2 && allocation_calls == 1 && !allocations);
+        assert(!cmpt_fsfirst(&scan, &result, "O?E.TXT", 0));
+        saved = result;
+        allocation_calls = key_calls = entry_reads = 0;
+        assert(cmpt_fsnext(&scan, &result) == -ENMFILES);
+        /* A skipped entry and EOF share scratch. Closing validates the key. */
+        assert(entry_reads == 2 && key_calls == 2 && allocation_calls == 1);
+        assert(!allocations && !scan.active && !memcmp(&saved, &result, sizeof(saved)));
+        deny_allocation = 1;
+        assert(cmpt_fsfirst(&scan, &result, "*.TXT", 0) == -ENOMEM);
+        deny_allocation = 0;
+        assert(!scan.active && !memcmp(&saved, &result, sizeof(saved)));
     }
     {
         cmpt_search_set set = {0};

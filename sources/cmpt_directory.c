@@ -1,5 +1,5 @@
 /* MiNT directory handles over native directory file descriptors. */
-#include <mint/mintbind.h>
+#include "cmpt_directory.h"
 #include <mint/cmpt.h>
 #include <errno.h>
 #include <mint/atari_charset.h>
@@ -29,7 +29,7 @@ long cmpt_dopendir_private(const char *path, short mode)
     return open_directory(path, mode, FO_CLOFORK);
 }
 
-static long directory_fd(long token)
+long __cmpt_directory_fd(long token)
 {
     short fd = token & PTOS_DIR_FDMASK;
     long key;
@@ -40,13 +40,13 @@ static long directory_fd(long token)
 
 long cmpt_drewinddir(long handle)
 {
-    long fd = directory_fd(handle);
+    long fd = __cmpt_directory_fd(handle);
     return fd < 0 ? fd : Fseek(0, fd, 0);
 }
 
 long cmpt_dclosedir(long handle)
 {
-    long fd = directory_fd(handle);
+    long fd = __cmpt_directory_fd(handle);
     return fd < 0 ? fd : Fclose(fd);
 }
 
@@ -145,6 +145,15 @@ static long decode_entry(unsigned char *buf, long r, short size, long handle,
     return 0;
 }
 
+long __cmpt_read_entry(short fd, long handle, unsigned char *scratch,
+                       short size, void *name, XATTR *attr, long *status)
+{
+    long r = Dreadents(fd, scratch, PTOS_DENT_MAX,
+                       DENT_SINGLE | DENT_NAME_LIMIT(size) | (attr ? DENT_STAT : 0));
+    if (r > 0) return decode_entry(scratch, r, size, handle, name, attr, status);
+    return r ? r : -ENMFILES;
+}
+
 /* The handler runs on the PRG stack. Give each active call its own buffer. */
 static long read_cursor(short size, long handle, void *name, XATTR *attr, long *status)
 {
@@ -155,15 +164,12 @@ static long read_cursor(short size, long handle, void *name, XATTR *attr, long *
     if (attr && (overlaps(name, size, attr, sizeof(*attr)) ||
                  overlaps(name, size, status, sizeof(*status)) ||
                  overlaps(attr, sizeof(*attr), status, sizeof(*status)))) return -EINVAL;
-    fd = directory_fd(handle);
+    fd = __cmpt_directory_fd(handle);
     if (fd < 0) return fd;
     address = Malloc(PTOS_DENT_MAX);
     if (address <= 0) return address ? address : -ENOMEM;
     buf = (unsigned char *)address;
-    r = Dreadents(fd, buf, PTOS_DENT_MAX,
-                  DENT_SINGLE | DENT_NAME_LIMIT(size) | (attr ? DENT_STAT : 0));
-    if (r > 0) r = decode_entry(buf, r, size, handle, name, attr, status);
-    else if (!r) r = -ENMFILES;
+    r = __cmpt_read_entry(fd, handle, buf, size, name, attr, status);
     Mfree(buf);
     return r;
 }
