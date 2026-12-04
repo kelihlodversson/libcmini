@@ -56,7 +56,6 @@ struct ptos_cursor_request {
 #define DCURSOR_OPEN    0
 #define DCURSOR_REWIND  1
 #define DCURSOR_CLOSE   2
-#define DCURSOR_DELEGATE 3
 
 typedef char ptos_cursor_request_layout[sizeof(struct ptos_cursor_request) == 8 ? 1 : -1];
 typedef char ptos_dirent_layout[

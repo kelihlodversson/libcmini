@@ -192,14 +192,14 @@ int Fselect(unsigned short timeout, void *read_mask, void *write_mask, void *exc
 		trap_1_wwww(0x126, (short)(pid), (short)(in),(short)(out))
 #define Prenice(pid, delta)					\
 		(int)trap_1_www(0x127, (short)(pid), (short)(delta))
-#define Dopendir(name, flag)					\
-		trap_1_wlw(0x128, (long)(name), (short)(flag))
-#define Dreaddir(len, handle, buf)				\
-		trap_1_wwll(0x129, (short)(len), (long)(handle), (long)(buf))
-#define Drewinddir(handle)					\
-		trap_1_wl(0x12a, (long)(handle))
-#define Dclosedir(handle)					\
-		trap_1_wl(0x12b, (long)(handle))
+/* Historical directory operations are source-compatible libc bindings.
+ * Legacy m68k archives also work with the original MiNT traps. */
+struct xattr;
+long Dopendir(const char *path, short mode);
+long Dreaddir(short size, long handle, void *name);
+long Dxreaddir(short size, long handle, void *name, struct xattr *attr, long *status);
+long Drewinddir(long handle);
+long Dclosedir(long handle);
 #define Fxattr(flag, name, buf)					\
 		trap_1_wwll(0x12c, (short)(flag), (long)(name), (long)(buf))
 #define Flink(old, new)						\
@@ -246,9 +246,6 @@ int Fselect(unsigned short timeout, void *read_mask, void *write_mask, void *exc
 			      (long)(addr), (long)(data))
 #define Mvalidate(pid,addr,size,flags)				\
 		trap_1_wwlll(0x141, (short)(pid), (long)(addr), (long)(size), (long)(flags))
-#define Dxreaddir(len, handle, buf, xattr, xret)		\
-		trap_1_wwllll(0x142, (short)(len), (long)(handle), \
-			      (long)(buf), (long)(xattr), (long)(xret))
 #define Pseteuid(id)						\
 		(int)trap_1_ww(0x143, (short)(id))
 #define Psetegid(id)						\

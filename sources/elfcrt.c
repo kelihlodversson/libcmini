@@ -3,6 +3,8 @@
 #if defined(__ELF__)
 #include <stdint.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <sys/auxv.h>
 #include <unistd.h>
 #include <mint/runtime_context.h>
 #include "elfcrt.h"
@@ -15,7 +17,20 @@
 
 extern long _stksize;
 const char *__libc_execfn;
+static const uint32_t *startup_auxv;
 static int startup_ready;
+
+unsigned long getauxval(unsigned long type)
+{
+    const uint32_t *aux = startup_auxv;
+    while (aux && aux[0]) {
+        if (aux[0] == type)
+            return aux[1];
+        aux += 2;
+    }
+    errno = ENOENT;
+    return 0;
+}
 static int has_interpreter;
 static uint32_t startup_entry_type;
 
@@ -58,6 +73,7 @@ void __CDECL __libc_elf_publish_vectors(uint32_t argc, char **argv, char **envp)
     }
     if (i == 32 || !_base || entry_type > PTOS_ENTRY_ACCESSORY)
         no_startup();
+    startup_auxv = (const uint32_t *)(last + 1);
     _base->p_dta = _base->p_cmdlin;
     (void)mint_runtime_bind(_base);
     startup_entry_type = entry_type;
