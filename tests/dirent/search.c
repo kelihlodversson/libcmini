@@ -194,6 +194,18 @@ int main(void)
     assert(Fsfirst("NONE.TXT", 0) == -ENOENT && Fsnext() == -ENMFILES);
 #endif
     {
+        char name[16];
+        long cursor;
+        open_error = 0;
+        cursor = cmpt_dopendir(".", 1);
+        assert(cursor >= 0);
+        deny_allocation = 1;
+        assert(cmpt_dreaddir(sizeof(name), cursor, name) == -ENOMEM);
+        deny_allocation = 0;
+        assert(!cmpt_dreaddir(sizeof(name), cursor, name) && !strcmp(name, "SUBDIR"));
+        assert(!cmpt_dclosedir(cursor) && !allocations);
+    }
+    {
         BASEPAGE a = {0}, b = {0};
         _DTA one = {0}, two = {0};
         mint_dos_search first = {0}, second = {0};

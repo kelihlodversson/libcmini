@@ -75,36 +75,24 @@ static long short_name(char *out, const unsigned char *p, unsigned bytes)
     return used;
 }
 
-static long read_cursor(short size, long handle, void *name, XATTR *attr, long *status)
+static long decode_entry(unsigned char *buf, long r, short size, long handle,
+                         void *name, XATTR *attr, long *status)
 {
-    union { struct ptos_dirent align; unsigned char bytes[PTOS_DENT_MAX]; } buf;
     char shortbuf[13];
     const char *component;
-    long fd, length;
+    long length;
     struct ptos_dirent h;
     uint32_t index;
     unsigned prefix;
-    long r;
-    if (size <= 0) return PTOS_DIR_ERANGE;
-    if (!name) return -EFAULT;
-    if (attr && (overlaps(name, size, attr, sizeof(*attr)) ||
-                 overlaps(name, size, status, sizeof(*status)) ||
-                 overlaps(attr, sizeof(*attr), status, sizeof(*status)))) return -EINVAL;
-    fd = directory_fd(handle);
-    if (fd < 0) return fd;
-    r = Dreadents(fd, buf.bytes, sizeof(buf.bytes),
-                  DENT_SINGLE | DENT_NAME_LIMIT(size) | (attr ? DENT_STAT : 0));
-    if (!r) return -ENMFILES;
-    if (r < 0) return r;
-    if (r < (long)sizeof(h) || r > (long)sizeof(buf.bytes)) return -EINVAL;
-    memcpy(&h, buf.bytes, sizeof(h));
+    if (r < (long)sizeof(h) || r > (long)PTOS_DENT_MAX) return -EINVAL;
+    memcpy(&h, buf, sizeof(h));
     if (h.reclen != (uint32_t)r || sizeof(h) + h.namelen >= h.reclen ||
-        buf.bytes[sizeof(h) + h.namelen]) return -EINVAL;
-    component = (const char *)buf.bytes + sizeof(h);
+        buf[sizeof(h) + h.namelen]) return -EINVAL;
+    component = (const char *)buf + sizeof(h);
     length = h.namelen;
     prefix = sizeof(index);
     if (handle & PTOS_DIR_SHORTKEY) {
-        length = short_name(shortbuf, buf.bytes + sizeof(h), h.namelen);
+        length = short_name(shortbuf, buf + sizeof(h), h.namelen);
         if (length < 0) return length;
         component = shortbuf;
         prefix = 0;
@@ -115,7 +103,7 @@ static long read_cursor(short size, long handle, void *name, XATTR *attr, long *
         long result;
         if (h.stat_offset < sizeof(h) + h.namelen + 1 || h.stat_offset > h.reclen ||
             sizeof(st) > h.reclen - h.stat_offset) return -EINVAL;
-        memcpy(&st, buf.bytes + h.stat_offset, sizeof(st));
+        memcpy(&st, buf + h.stat_offset, sizeof(st));
         result = st.status;
         if (!result) {
             XATTR x;
@@ -145,6 +133,29 @@ static long read_cursor(short size, long handle, void *name, XATTR *attr, long *
     if (prefix) memcpy(name, &index, prefix);
     memcpy((char *)name + prefix, component, length + 1);
     return 0;
+}
+
+/* The handler runs on the PRG stack. Give each active call its own buffer. */
+static long read_cursor(short size, long handle, void *name, XATTR *attr, long *status)
+{
+    unsigned char *buf;
+    long fd, address, r;
+    if (size <= 0) return PTOS_DIR_ERANGE;
+    if (!name) return -EFAULT;
+    if (attr && (overlaps(name, size, attr, sizeof(*attr)) ||
+                 overlaps(name, size, status, sizeof(*status)) ||
+                 overlaps(attr, sizeof(*attr), status, sizeof(*status)))) return -EINVAL;
+    fd = directory_fd(handle);
+    if (fd < 0) return fd;
+    address = Malloc(PTOS_DENT_MAX);
+    if (address <= 0) return address ? address : -ENOMEM;
+    buf = (unsigned char *)address;
+    r = Dreadents(fd, buf, PTOS_DENT_MAX,
+                  DENT_SINGLE | DENT_NAME_LIMIT(size) | (attr ? DENT_STAT : 0));
+    if (r > 0) r = decode_entry(buf, r, size, handle, name, attr, status);
+    else if (!r) r = -ENMFILES;
+    Mfree(buf);
+    return r;
 }
 
 long cmpt_dreaddir(short size, long handle, void *name)
