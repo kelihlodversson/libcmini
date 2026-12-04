@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kelihlodversson/pTOS
-          ref: 9e8e394d36741d37b5a9cd4473672639d65da04c
+          ref: 9588c635520456ea34e38c57a41807513d8094fb
           submodules: recursive
       - uses: actions/checkout@v4
         with:
@@ -120,3 +120,13 @@ jobs:
           make -j2 CROSSPREFIX="$CROSSPREFIX" ONLY_68K=Y PREFIX="$RUNNER_TEMP/stage" install-include install-libs install-startup
           sh tests/libcmpt/check.sh "$CROSSPREFIX" "$RUNNER_TEMP/stage" "$RUNNER_TEMP/client.elf"
           sh tests/libcmpt/boot.sh ${{ matrix.target }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/client.elf" "$RUNNER_TEMP/stage/lib/libcmpt.so"
+      - name: Boot the m68k register-ABI consumer
+        if: matrix.target == 'M68K'
+        working-directory: candidate
+        env:
+          CROSSPREFIX: ${{ matrix.prefix }}
+        run: |
+          multilib=$("${CROSSPREFIX}gcc" -m68020 -mfastcall -print-multi-directory)
+          make -j2 CROSSPREFIX="$CROSSPREFIX" MULTILIBDIRS="$multilib" ARCH_CFLAGS=-mlra PREFIX="$RUNNER_TEMP/stage" install-libs install-startup
+          sh tests/libcmpt/check.sh "$CROSSPREFIX" "$RUNNER_TEMP/stage" "$RUNNER_TEMP/fast.elf" fastcall
+          sh tests/libcmpt/boot.sh M68K "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fast.elf" "$RUNNER_TEMP/stage/lib/libcmptf.so"

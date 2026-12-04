@@ -60,12 +60,12 @@ static long run(cmpt_search_set *set, _DTA *dta, const char *path, short attr, i
     return result;
 }
 
-long __CDECL cmpt_dta_first(cmpt_search_set *set, _DTA *dta, const char *path, short attr)
+long cmpt_dta_first(cmpt_search_set *set, _DTA *dta, const char *path, short attr)
 {
     return run(set, dta, path, attr, 1);
 }
 
-long __CDECL cmpt_dta_next(cmpt_search_set *set, _DTA *dta)
+long cmpt_dta_next(cmpt_search_set *set, _DTA *dta)
 {
     return run(set, dta, 0, 0, 0);
 }

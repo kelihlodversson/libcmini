@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$stage/GEMSYS/LIB/$arch"
 cp "$kernel/obj/ldso/ld.so" "$stage/GEMSYS/LIB/$arch/LD.SO"
-cp "$library" "$stage/GEMSYS/LIB/$arch/LIBCMPT.SO"
+cp "$library" "$stage/GEMSYS/LIB/$arch/"
 cp "$client" "$stage/EMUCON.TOS"
 touch "$stage/ONE.DAT" "$stage/TWO.DAT"
 case "$arch" in

@@ -1,12 +1,12 @@
 #include <mint/cmpt.h>
 #include <string.h>
 
-long __CDECL cmpt_fpoll(POLLFD *fds, uint32_t nfds, int32_t timeout_ms)
+long cmpt_fpoll(POLLFD *fds, uint32_t nfds, int32_t timeout_ms)
 {
     return Fpoll_time64(fds, nfds, timeout_ms < 0 ? -1 : timeout_ms);
 }
 
-long __CDECL cmpt_fselect(uint16_t timeout, void *read_mask, void *write_mask, void *except_mask)
+long cmpt_fselect(uint16_t timeout, void *read_mask, void *write_mask, void *except_mask)
 {
     static const uint16_t event[3] = { POLLIN, POLLOUT, POLLPRI };
     void *output[3] = { read_mask, write_mask, except_mask };

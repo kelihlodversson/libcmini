@@ -33,7 +33,7 @@ static int matches(const char *name, const char pattern[11])
     return 1;
 }
 
-long __CDECL cmpt_search_close(mint_dos_search *s)
+long cmpt_search_close(mint_dos_search *s)
 {
     if (!s->active) return 0;
     s->active = 0;
@@ -69,12 +69,12 @@ static long next_match(mint_dos_search *s, _DTA *d, int exact)
     }
 }
 
-long __CDECL cmpt_fsnext(mint_dos_search *s, _DTA *d)
+long cmpt_fsnext(mint_dos_search *s, _DTA *d)
 {
     return next_match(s, d, 0);
 }
 
-long __CDECL cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attributes)
+long cmpt_fsfirst(mint_dos_search *s, _DTA *d, const char *path, short attributes)
 {
     const char *p, *leaf = path;
     char local[128], *dir = local, label[14];

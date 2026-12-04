@@ -52,9 +52,9 @@ The result is a static pTOS x32 executable. To build for ARM or m68k, select its
 
 ## Userspace GEMDOS compatibility
 
-The native pTOS SDK builds `libcmpt.so` for m68k (68020+, stack-based ABI with 32-bit int), ARM (A32 hard-float) and x32. To build just the shared object, select the preset above and run `make CROSSPREFIX="$cross" libcmpt.so`. The output is `build/cmpt/<compiler-target>/libcmpt.so`. The normal `install-libs` target stages it alongside `libc.a`. For a guest installation, place `LIBCMPT.SO` alongside `LD.SO` under `/GEMSYS/LIB/M68K`, `/GEMSYS/LIB/ARM` or `/GEMSYS/LIB/X32`, respectively.
+The native pTOS SDK builds `libcmpt.so` for m68k (68020+, stack arguments and 32-bit int), ARM (A32 hard-float) and x32. To build just the shared object, select the preset above and run `make CROSSPREFIX="$cross" libcmpt.so`. The output is `build/cmpt/<compiler-target>/libcmpt.so`. The normal `install-libs` target stages it alongside `libc.a`. For a guest installation, place `LIBCMPT.SO` alongside `LD.SO` under `/GEMSYS/LIB/M68K`, `/GEMSYS/LIB/ARM` or `/GEMSYS/LIB/X32`, respectively.
 
-Include `<mint/cmpt.h>` and link the dynamic executable with `-lcmpt -lc`. Static clients also have these implementations in `libc.a`. Functions use native C types and return GEMDOS results directly, including negative errors.
+Include `<mint/cmpt.h>` and link with `-lcmpt -lc` for the standard ABI. On m68k, programs compiled with `-mfastcall` use `-lcmptf -lc` and the matching pt/libc startup object and archive. Build the fastcall DSO with `make CROSSPREFIX="$cross" libcmptf.so`. The two variants export the same functions, with distinct ELF SONAMEs so both can be installed together in `/GEMSYS/LIB/M68K`. Either pair runs on a standard or fastcall kernel. Static clients also have these implementations in their multilib's `libc.a`. Functions use native C types and return GEMDOS results directly, including negative errors.
 
 | Function | Contract |
 | --- | --- |
