@@ -1,13 +1,13 @@
 #include <stddef.h>
 #include <mint/osbind.h>
 #include <mint/cookie.h>
-#if defined(__x86_64__) || defined(__arm__)
+#if defined(PTLIBC_SHARED) || defined(__x86_64__) || defined(__arm__)
 #include <mint/mintbind.h>
 #endif
 
 int Getcookie(long cookie, long *p_value)
 {
-#if defined(__x86_64__) || defined(__arm__)
+#if defined(PTLIBC_SHARED) || defined(__x86_64__) || defined(__arm__)
     long value = 0;
     long result = Ssystem(S_GETCOOKIE, cookie, &value);
 

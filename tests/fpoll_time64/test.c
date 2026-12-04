@@ -16,6 +16,7 @@ long trap_1_wllll(short fn, long address, long nfds, long high, long low)
     calls++;
     supplied_count = nfds;
     timeout_bits = ((uint64_t)(uint32_t)high << 32) | (uint32_t)low;
+    if (response == -32) return response;
     if (!response)
         return 0;
     if (response == POLLERR || response == POLLHUP) {
@@ -88,6 +89,11 @@ int main(void)
         response = 3;
         assert(TEST_SELECT(0, &read_mask, &read_mask, &read_mask) == 1);
         assert(read_mask == (UINT32_C(1) << 5));
+    }
+    {
+        int before = calls;
+        response = -32;
+        assert(Fpoll_time64(NULL, 0, 0) == -32 && calls == before + 1);
     }
     return 0;
 }

@@ -2,6 +2,9 @@
 #include <mint/cmpt.h>
 #include <mint/mintbind.h>
 #include <errno.h>
+#include <dirent.h>
+#include <process.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(expr) do { if (!(expr)) { Cconws("libcmpt failed: " #expr "\r\n"); return 1; } } while (0)
@@ -14,6 +17,14 @@ int main(void)
     _DTA a, b;
     char name[sizeof(a.dta_name)];
     _DTA *native = cmpt_fgetdta(_base);
+
+    char *args[] = { "ABSENT.TOS", NULL };
+    char *env[] = { NULL };
+    DIR *dir = opendir("C:\\");
+    CHECK(dir && readdir(dir));
+    rewinddir(dir);
+    CHECK(readdir(dir) && !closedir(dir));
+    CHECK(spawnve(P_WAIT, args[0], args, env) == -1 && errno == ENOENT);
 
     CHECK(native == (_DTA *)_base->p_cmdlin);
     cmpt_fsetdta(&guest, &a);

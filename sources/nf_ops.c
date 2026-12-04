@@ -6,18 +6,14 @@
 #include <errno.h>
 #include <setjmp.h>
 
-#if defined(__arm__) || defined(__x86_64__)
+#if defined(PTLIBC_SHARED) || defined(__arm__) || defined(__x86_64__)
 
-/*
- * NatFeats is an Atari-emulator-specific mechanism (Hatari, ARAnyM, Steem)
- * for detecting and calling emulator extensions, using an m68k opcode
- * (dc.w 0x7300/0x7301) that traps to illegal-instruction on real 68k CPUs
- * and is caught specially by the emulator. There is no ARM/pTOS
- * equivalent for any of that -- pTOS on ARM doesn't run under one of
- * these emulators -- so NatFeats is simply never available here. Every
- * caller already treats nf_init() returning NULL as "not available" and
- * handles it, so this is a normal, supported outcome, not an error path.
- */
+/* The classic m68k probe installs an exception vector. Native ELF
+ * applications run with isolated address spaces and cannot install it. */
+
+void nf_catch_sigsys(void)
+{
+}
 
 struct nf_ops *nf_init(void)
 {

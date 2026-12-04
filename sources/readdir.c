@@ -13,6 +13,7 @@
 #include <limits.h>
 #include <dirent.h>
 #include <errno.h>
+#define __LIBC_DIR_TRAPS 1
 #include <mint/mintbind.h>
 #include "lib.h"
 
@@ -26,7 +27,7 @@ struct dirent *readdir(DIR *d)
         return NULL;
     }
     dd = &d->buf;
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     if (d->status != _DIRHANDLE) {
         _DTA *olddta;
         /* ordinary TOS search, using Fsnext. Note that the first time through,

@@ -4,7 +4,8 @@ set -eu
 arch=${1:?M68K, ARM or X32}
 kernel=${2:?prepared pTOS kernel tree}
 client=${3:?linked client}
-library=${4:?libcmpt.so}
+shift 3
+: "${1:?shared libraries for the client}"
 work=$(mktemp -d)
 stage="$work/root"
 pid=
@@ -15,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$stage/GEMSYS/LIB/$arch"
 cp "$kernel/obj/ldso/ld.so" "$stage/GEMSYS/LIB/$arch/LD.SO"
-cp "$library" "$stage/GEMSYS/LIB/$arch/"
+cp "$@" "$stage/GEMSYS/LIB/$arch/"
 cp "$client" "$stage/EMUCON.TOS"
 touch "$stage/ONE.DAT" "$stage/TWO.DAT"
 case "$arch" in

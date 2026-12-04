@@ -1,4 +1,4 @@
-#if !defined(__m68k__) || defined(__ptos__)
+#if !defined(__m68k__) || defined(__ptos__) || defined(PTLIBC_SHARED)
 #include <mint/runtime_context.h>
 
 /* Private forks copy these filters along with their image. The directory

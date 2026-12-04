@@ -29,7 +29,7 @@ long Mfree(void *p)
     return 0;
 }
 
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
 _DTA *Fgetdta(void) { return dta; }
 void Fsetdta(void *p) { dta = p; }
 #else
@@ -68,7 +68,7 @@ long Dreaddir(short size, long handle, void *record)
     return 0;
 }
 
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
 static int firsts;
 int Dgetdrv(void) { return 2; }
 long Dgetpath(char *out, short drive)
@@ -117,7 +117,7 @@ int main(void)
     open_error = -EACCES;
     assert(!opendir(".") && errno == EACCES);
     open_error = -ENOSYS;
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     dir = opendir(".");
     assert(dir && firsts == 1 && Fgetdta() == &original);
     assert(!strcmp(readdir(dir)->d_name, "SHORT.TXT") && !readdir(dir));

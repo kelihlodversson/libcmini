@@ -32,11 +32,25 @@ dynamic=$("${prefix}readelf" -dW "$so")
 echo "$dynamic" | grep -F '(SONAME)' | grep -F "[lib$name.so]"
 if echo "$dynamic" | grep -E '\((NEEDED|INIT|INIT_ARRAY|TEXTREL)\)'; then exit 1; fi
 
-"${prefix}gcc" "$@" -Os -ffreestanding -fPIC -nostdlib -no-pie \
+cname=libc.so
+if [ "$abi" = fastcall ]; then cname=libcf.so; fi
+libc="$stage/lib/$cname"
+cdynamic=$("${prefix}readelf" -dW "$libc")
+echo "$cdynamic" | grep -F '(SONAME)' | grep -F "[$cname]"
+echo "$cdynamic" | grep -F '(NEEDED)' | grep -F "[lib$name.so]"
+if echo "$cdynamic" | grep -F '(TEXTREL)'; then exit 1; fi
+
+set -- "$@" -Os -ffreestanding -fPIC -nostdlib -no-pie \
     -I"$stage/include" -Wl,--hash-style=sysv,-z,now,-e,_start,-Ttext-segment="$base" \
     -Wl,--dynamic-linker,"/GEMSYS/LIB/$arch/LD.SO",--build-id=none,-z,max-page-size=4096 \
-    "$libdir/elfcrt0.o" "$(dirname "$0")/client.c" \
-    -L"$libdir" -L"$stage/lib" -l"$name" -lc -lgcc -o "$output"
+    "$libdir/elfcrt0.o" "$(dirname "$0")/client.c" "$so"
+"${prefix}gcc" "$@" "$libdir/libc.a" -lgcc -o "$output"
 "${prefix}readelf" -dW "$output" | grep -F '(NEEDED)' | grep -F "[lib$name.so]"
 imports=$("${prefix}nm" -Du --format=posix "$output" | awk '{print $1}' | LC_ALL=C sort)
 test "$imports" = "$symbols"
+
+"${prefix}gcc" "$@" "$libc" -lgcc -o "$output.shared"
+"${prefix}readelf" -dW "$output.shared" | grep -F '(NEEDED)' | grep -F "[$cname]"
+for symbol in __libc_start_main opendir readdir spawnve errno; do
+    "${prefix}nm" -Du "$output.shared" | grep -w "$symbol"
+done

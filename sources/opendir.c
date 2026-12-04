@@ -14,11 +14,12 @@
 #include <limits.h>
 #include <dirent.h>
 #include <errno.h>
+#define __LIBC_DIR_TRAPS 1
 #include <mint/mintbind.h>
 #include "lib.h"
 
 
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
 /* Resolve the fallback pattern once so rewinddir survives a change of cwd. */
 static long legacy_open(DIR *d, const char *path)
 {
@@ -76,7 +77,7 @@ DIR *opendir(const char *path)
         d->status = _DIRHANDLE;
         return d;
     }
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     if (r == -ENOSYS) {
         r = legacy_open(d, path);
         if (r == 0) return d;

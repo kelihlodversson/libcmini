@@ -18,14 +18,15 @@ with tempfile.TemporaryDirectory() as directory:
         header = build / "mint/arch" / arch / "osbind.h"
         header.parent.mkdir(parents=True)
         header.write_text(trap_header)
-    for arch in ("__m68k__", "__arm__", "__x86_64__"):
+    for arch, flags in (("__m68k__", []), ("__m68k__", ["-DPTLIBC_SHARED"]),
+                        ("__arm__", []), ("__x86_64__", [])):
         program = build / "test"
         subprocess.run(
             [*shlex.split(os.getenv("HOSTCC", "cc")), "-Wall", "-Wextra", "-Werror",
-             "-I", directory, "-idirafter", ROOT / "include", f"-D{arch}",
+             "-I", directory, "-idirafter", ROOT / "include", f"-D{arch}", *flags,
              "-Dexecve=pt_libc_execve", ROOT / "sources/pexecve.c",
              ROOT / "sources/pexec_compat.c", ROOT / "tests/pexecve/test.c", "-o", program],
             check=True,
         )
         subprocess.run([program], check=True)
-        print(f"{arch} Pexecve transport and Pexec compatibility: PASS")
+        print(f"{arch} {flags} Pexecve transport and Pexec compatibility: PASS")

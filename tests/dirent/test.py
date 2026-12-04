@@ -54,11 +54,11 @@ long Dxreaddir(short, long, char *, XATTR *, long *);
 long Dreadlabel(const char *, char *, short);
 long Malloc(long); long Mfree(void *);
 """)
-    for classic in (False, True):
+    for flags, classic in (([], False), (["-D__m68k__"], True),
+                           (["-D__m68k__", "-DPTLIBC_SHARED"], False)):
         sources = ["opendir", "readdir", "rewinddi", "closedir", "dossearch", "cmpt_search", "cmpt_search_set", "cmpt_dta"]
         if not classic:
             sources += ["fsfirst"]
-        flags = ["-D__m68k__"] if classic else []
         # Keep sanitizer/runtime directory access on the host C library.
         flags += [f"-D{name}=test_{name}" for name in
                   ("opendir", "readdir", "rewinddir", "closedir")]

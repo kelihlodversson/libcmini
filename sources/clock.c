@@ -2,20 +2,9 @@
 #include <mint/osbind.h>
 #include <mint/mintbind.h>
 
-/*
- * _hz_200 is a normal TOS system variable, not a hardware register: a
- * 200 Hz tick counter the kernel increments and low-memory-privileged
- * code reads directly.
- *
- * On m68k, real TOS software (and this file) reads it directly through
- * its fixed, documented low-memory address, in supervisor mode
- * (Supexec()). pTOS doesn't give ARM programs a fixed address for it at
- * all -- it isn't memory-mapped there, and Supexec() isn't implemented
- * either -- so on ARM it's read through Ssystem(S_GETLVAL, ...) instead,
- * by the same documented address, no supervisor mode required. See
- * kelihlodversson/pTOS#219.
- */
-#if defined(__arm__) || defined(__x86_64__)
+/* Native pTOS reads the 200 Hz tick counter through Ssystem. Classic
+ * m68k programs can read the documented low-memory address via Supexec. */
+#if defined(PTLIBC_SHARED) || defined(__arm__) || defined(__x86_64__)
 
 clock_t clock(void)
 {

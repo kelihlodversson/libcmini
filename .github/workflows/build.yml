@@ -82,7 +82,7 @@ jobs:
         run: ./.scripts/deploy.sh
 
   libcmpt:
-    name: libcmpt.so (${{ matrix.target }})
+    name: Shared libc and libcmpt (${{ matrix.target }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -120,6 +120,7 @@ jobs:
           make -j2 CROSSPREFIX="$CROSSPREFIX" ONLY_68K=Y PREFIX="$RUNNER_TEMP/stage" install-include install-libs install-startup
           sh tests/libcmpt/check.sh "$CROSSPREFIX" "$RUNNER_TEMP/stage" "$RUNNER_TEMP/client.elf"
           sh tests/libcmpt/boot.sh ${{ matrix.target }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/client.elf" "$RUNNER_TEMP/stage/lib/libcmpt.so"
+          sh tests/libcmpt/boot.sh ${{ matrix.target }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/client.elf.shared" "$RUNNER_TEMP/stage/lib/libcmpt.so" "$RUNNER_TEMP/stage/lib/libc.so"
       - name: Boot the m68k register-ABI consumer
         if: matrix.target == 'M68K'
         working-directory: candidate
@@ -130,3 +131,4 @@ jobs:
           make -j2 CROSSPREFIX="$CROSSPREFIX" MULTILIBDIRS="$multilib" ARCH_CFLAGS=-mlra PREFIX="$RUNNER_TEMP/stage" install-libs install-startup
           sh tests/libcmpt/check.sh "$CROSSPREFIX" "$RUNNER_TEMP/stage" "$RUNNER_TEMP/fast.elf" fastcall
           sh tests/libcmpt/boot.sh M68K "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fast.elf" "$RUNNER_TEMP/stage/lib/libcmptf.so"
+          sh tests/libcmpt/boot.sh M68K "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fast.elf.shared" "$RUNNER_TEMP/stage/lib/libcmptf.so" "$RUNNER_TEMP/stage/lib/libcf.so"
