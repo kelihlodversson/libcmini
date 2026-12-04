@@ -265,6 +265,7 @@ release: all
 	if [ "x$$RELEASETAG" != "x" ] ; then\
 	    mkdir -p $$RELEASEDIR/lib ;\
 	    cp -r include $$RELEASEDIR ;\
+	    if [ -n "$(CMPT_DSO)" ]; then cp $(CMPT_DSOS) $(LIBC_DSOS) $$RELEASEDIR/lib || exit 1; fi ;\
 	    for i in $(MULTILIBDIRS); do \
 		    mkdir -p $$RELEASEDIR/lib/$$i ;\
 	        cp $(BUILDDIR)/$$i/$(LIBC) $$RELEASEDIR/lib/$$i ;\
@@ -357,3 +358,6 @@ endif
 ifneq (clean,$(MAKECMDGOALS))
 -include $(DEPENDS)
 endif
+
+include tools/libcmpt.mk
+include tools/libc-so.mk

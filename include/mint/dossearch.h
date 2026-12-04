@@ -1,7 +1,6 @@
 #ifndef _MINT_DOSSEARCH_H
 #define _MINT_DOSSEARCH_H
 
-#ifndef __m68k__
 #include <mint/ostruct.h>
 
 __BEGIN_DECLS
@@ -18,5 +17,4 @@ long mint_dos_first(mint_dos_search *, _DTA *, const char *, short);
 long mint_dos_next(mint_dos_search *, _DTA *);
 long mint_dos_close(mint_dos_search *);
 __END_DECLS
-#endif /* !__m68k__ */
 #endif

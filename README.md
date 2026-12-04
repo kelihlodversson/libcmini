@@ -1,6 +1,6 @@
 # pt/libc
 
-pt/libc is a small C library for GEMDOS programs on m68k, ARM and x32. It provides C headers, a static library and the startup objects that connect a program's `main` to the operating system. It grew out of [FreeMiNT libcmini](https://github.com/freemint/libcmini) and supports both classic Atari software and [pTOS](https://github.com/kelihlodversson/pTOS).
+pt/libc is a small C library for GEMDOS programs on m68k, ARM and x32. It provides C headers, the static and shared C libraries `libc.a` and `libc.so`, the pTOS compatibility library `libcmpt.so`, and the startup objects that connect a program's `main` to the operating system. It grew out of [FreeMiNT libcmini](https://github.com/freemint/libcmini) and supports both classic Atari software and [pTOS](https://github.com/kelihlodversson/pTOS).
 
 If you are migrating from libcmini, change the archive name from `libcmini.a` to `libc.a` and the linker option from `-lcmini` to `-lc`. The maintained repository is [kelihlodversson/pt-libc](https://github.com/kelihlodversson/pt-libc). A shared `libc.so` is planned.
 
@@ -50,6 +50,44 @@ Link the standard pTOS ELF startup object first, the application next, then the 
 
 The result is a static pTOS x32 executable. To build for ARM or m68k, select its preset and compiler prefix from the table. Match the application's ABI to the chosen library variant.
 
+## Shared ELF libc
+
+`make CROSSPREFIX="$cross" libc.so` builds the ELF shared C library and its dependency `libcmpt.so`. Install both with `make CROSSPREFIX="$cross" install-libs`. The loader searches the guest directory `/GEMSYS/LIB/<architecture>` for their SONAMEs. The installed `elfcrt0.o` supports static and dynamic linking.
+
+For example, link an x32 application with the same staged SDK used above:
+
+```sh
+"${cross}gcc" -mx32 -Os -ffreestanding -fPIC -nostdlib -no-pie \
+    -Istage/usr/include -Wl,-m,elf32_x86_64,-e,_start,--hash-style=sysv,-z,now \
+    -Wl,-Ttext-segment=0x400000,--dynamic-linker,/GEMSYS/LIB/X32/LD.SO \
+    stage/usr/lib/elfcrt0.o hello.c -Lstage/usr/lib -Wl,-rpath-link,stage/usr/lib -lc -lgcc -o hello.elf
+```
+
+| Build | Directory enumeration | Exec and spawn | Missing `Fpoll_time64` |
+| --- | --- | --- | --- |
+| m68k `libc.a`, including classic PRG | Try directory handles, then `Fsfirst`/`Fsnext` on `EINVFN` | Try `Pexecve`, then `Pexec` on `EINVFN` | Return the syscall error |
+| All ELF shared libraries and ARM/x32 archives | Native directory handles | Native `Pexecve` | Return the syscall error |
+
+The m68k shared libraries use 32-bit int. The default C ABI uses `libc.so` with `libcmpt.so`. Register-argument clients use `libcf.so` with `libcmptf.so` and the matching fastcall startup object. Build that pair with `make CROSSPREFIX="$cross" libcf.so` and link with `-lcf`. Both variants fit on the same guest volume. Compile m68k shared-library callers with `-msoft-float` to match their floating-point return convention. Both DSOs support CPUs without a coprocessor.
+
+## Userspace GEMDOS compatibility
+
+The native pTOS SDK builds `libcmpt.so` for m68k (68020+, stack arguments and 32-bit int), ARM (A32 hard-float) and x32. To build just the shared object, select the preset above and run `make CROSSPREFIX="$cross" libcmpt.so`. The output is `build/cmpt/<compiler-target>/libcmpt.so`. The normal `install-libs` target stages it alongside `libc.a`. For a guest installation, place `LIBCMPT.SO` alongside `LD.SO` under `/GEMSYS/LIB/M68K`, `/GEMSYS/LIB/ARM` or `/GEMSYS/LIB/X32`, respectively.
+
+Include `<mint/cmpt.h>` and link with `-lcmpt -lc` for the standard ABI. On m68k, programs compiled with `-mfastcall` use `-lcmptf -lcf` and the matching pt/libc startup object. Build the fastcall DSO with `make CROSSPREFIX="$cross" libcmptf.so`. The two variants export the same functions, with distinct ELF SONAMEs so both can be installed together in `/GEMSYS/LIB/M68K`. Either pair runs on a standard or fastcall kernel. Static clients also have these implementations in their multilib's `libc.a`. Functions use native C types and return GEMDOS results directly, including negative errors.
+
+| Function | Contract |
+| --- | --- |
+| `cmpt_fsetdta`, `cmpt_fgetdta` | Set and read `p_dta` in the explicit, valid guest `BASEPAGE`. The setter stores the supplied pointer, including NULL. The launcher initializes the guest's default DTA. |
+| `cmpt_fsfirst`, `cmpt_fsnext` | Supply a caller-owned, zero-initialized `mint_dos_search` and a native `_DTA` result buffer. Searches use native directory handles and return GEMDOS 8.3 names. Maintain one cursor per active DTA, serialize its use, and keep it when the guest selects another DTA. |
+| `cmpt_dta_first`, `cmpt_dta_next` | Use a zero-initialized `cmpt_search_set` per guest image to retain up to eight independent DTA searches. |
+| `cmpt_search_close` | Release an abandoned cursor on guest teardown. Replacing or exhausting a search also releases its directory handle. Closing an inactive cursor succeeds. |
+| `cmpt_fpoll`, `cmpt_fselect` | Implement legacy poll and select through `Fpoll_time64`. A negative poll timeout or zero select timeout waits indefinitely. Select masks contain 32 bits and may alias. |
+
+Native pTOS source bindings keep DTA selection and search filters in userspace. A private fork inherits both. A new shared-VM PROCESS receives its own record. Plain `CLONE_VM` inherits the selected address, while `CLONE_COPY_ALL_HANDLES` starts with a null selection. Both start with fresh searches. Threads within one PROCESS share the record.
+
+OrthoTOS owns native m68k trap registration, argument decoding and legacy `Pexec`. ParaTOS owns emulated guest addresses and byte order. It can pass a native result buffer to the search functions and marshal its fields into the guest DTA. Loading `libcmpt.so` has no initialization or registration side effects.
+
 ## Configuration and installation
 
 - Use `make CROSSPREFIX="$cross" menuconfig` after selecting a preset to adjust options such as `STDIO_MAP_NEWLINE` for DOS-style console line endings. The build also accepts flat Make variables such as `ONLY_68K=Y` and `VERBOSE=Y`.
@@ -71,15 +109,15 @@ For legacy basepage entry, including m68k PRG files, use `crt0.o` or the minimal
 
 `Pexecve(mode, path, argv, envp)` takes explicit, NULL-terminated argument and environment vectors. Mode 0 waits and returns the child's exit status, mode 100 returns its PID, and mode 200 replaces the caller. The POSIX `execve` wrapper uses mode 200 and reports failure with `-1` and `errno`.
 
-On m68k, an `EINVFN` response selects historical `Pexec` with the same mode and extended `ARGV=` encoding. An empty argument uses the NULL-index extension. Inputs the legacy block cannot represent, including an empty argument vector, fail with `ERANGE`. On ARM and x32, the source-compatible `Pexec` wrapper translates pathname modes 0, 100 and 200 to vector calls. A NULL environment inherits `environ`. Staged basepage modes return `EINVFN`.
+`spawnve` in `<process.h>` accepts `P_WAIT`, `P_NOWAIT` and `P_OVERLAY` for these three modes. In the m68k archive, an `EINVFN` response selects historical `Pexec` with the same mode and extended `ARGV=` encoding. An empty argument uses the NULL-index extension. Inputs the legacy block cannot represent, including an empty argument vector, fail with `ERANGE`. On ARM and x32, the source-compatible `Pexec` wrapper translates pathname modes 0, 100 and 200 to vector calls. A NULL environment inherits `environ`. Staged basepage modes return `EINVFN`.
 
 `exit` runs `atexit` callbacks in reverse registration order, runs the ELF loader finalizer if supplied, and calls `Ptermgrp` for process-wide termination. `EINVFN` or `EINVAL` selects legacy `Pterm`. An unexpected return enters a `Syield` loop. Callers that need thread-only exit in a managed process can use raw `Pterm`. Peers created with `CLONE_VM` share the callback list.
 
 ### Directory searches
 
-`opendir`, `readdir`, `rewinddir` and `closedir` use MiNT directory handles. In normal mode, `readdir` returns the directory index and long filename. On m68k, `opendir` falls back to classic `Fsfirst`/`Fsnext` when `Dopendir` returns `EINVFN`. Other open errors propagate through `errno`.
+`opendir`, `readdir`, `rewinddir` and `closedir` use MiNT directory handles. In normal mode, `readdir` returns the directory index and long filename. In the m68k archive, `opendir` falls back to classic `Fsfirst`/`Fsnext` when `Dopendir` returns `EINVFN`. Other open errors propagate through `errno`.
 
-On ARM and x32, legacy source can use `Fsfirst`/`Fsnext` through `<mint/osbind.h>`. Searches use the current DTA, return short aliases and DOS metadata, and release the handle on replacement or exhaustion. Emulators can explicitly own and close a search cursor through `<mint/dossearch.h>`.
+On native m68k, ARM and x32, legacy source can use `Fsfirst`/`Fsnext` through `<mint/osbind.h>`. Searches use the current DTA, return short aliases and DOS metadata, and release the handle on replacement or exhaustion. Emulators can explicitly own and close a search cursor through `<mint/dossearch.h>`.
 
 ## Testing and contributing
 

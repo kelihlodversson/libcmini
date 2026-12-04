@@ -13,6 +13,7 @@
 #include <limits.h>
 #include <dirent.h>
 #include <errno.h>
+#define __LIBC_DIR_TRAPS 1
 #include <mint/mintbind.h>
 #include "lib.h"
 
@@ -29,7 +30,7 @@ int closedir(DIR *dirp)
         return -1;
     }
 
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     if (dirp->status != _DIRHANDLE) free(dirp->dirname);
     else
 #endif

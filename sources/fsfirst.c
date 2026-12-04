@@ -1,84 +1,33 @@
-/* A DTA can be uninitialized, overwritten or switched at any time. Keep
- * handle ownership in the library and never trust the DTA's private bytes. */
-#ifndef __m68k__
-#include <mint/dossearch.h>
-#include <mint/mintbind.h>
-#include <errno.h>
-#include <stdlib.h>
+#if !defined(__m68k__) || defined(__ptos__) || defined(PTLIBC_SHARED)
+#include <mint/runtime_context.h>
 
-struct search_slot {
-    struct search_slot *next;
-    _DTA *dta;
-    long pid;
-    int busy;
-    mint_dos_search search;
-};
-static struct search_slot *slots;
-/* A naturally aligned word supports native atomics on ARMv6 and x32. */
-static unsigned int locked;
+/* Private forks copy these filters along with their image. The directory
+ * handles in either record are independently owned by each PROCESS. */
+static cmpt_search_set searches;
 
-static struct search_slot **find_slot(_DTA *dta, long pid)
+void Fsetdta(void *dta)
 {
-    struct search_slot **link = &slots;
-    while (*link && ((*link)->dta != dta || (*link)->pid != pid))
-        link = &(*link)->next;
-    return link;
+    mint_runtime_context *ctx = mint_runtime_current(_base);
+    cmpt_fsetdta(ctx ? &ctx->base : _base, dta);
 }
 
-static long search(const char *path, short attributes, int first)
+_DTA *Fgetdta(void)
 {
-    _DTA *dta = Fgetdta();
-    long pid = Pgetpid(), result;
-    struct search_slot *slot, *candidate = NULL;
-    struct search_slot **link;
-    if (!dta) return -EFAULT;
-    /* Allocate outside the list lock. An existing cursor may still be
-     * replaced even if the allocator cannot supply another slot. */
-    if (first) candidate = calloc(1, sizeof(*candidate));
-    if (__atomic_exchange_n(&locked, 1, __ATOMIC_ACQUIRE)) {
-        free(candidate);
-        return -EACCES;
-    }
-    link = find_slot(dta, pid);
-    slot = *link;
-    if (!slot && candidate) {
-        slot = candidate;
-        candidate = NULL;
-        slot->dta = dta;
-        slot->pid = pid;
-        *link = slot;
-    }
-    if (!slot || slot->busy) {
-        result = slot ? -EACCES : (first ? -ENOMEM : -ENMFILES);
-        __atomic_store_n(&locked, 0, __ATOMIC_RELEASE);
-        free(candidate);
-        return result;
-    }
-    slot->busy = 1;
-    __atomic_store_n(&locked, 0, __ATOMIC_RELEASE);
-    free(candidate);
-
-    result = first ? mint_dos_first(&slot->search, dta, path, attributes) :
-                     mint_dos_next(&slot->search, dta);
-    while (__atomic_exchange_n(&locked, 1, __ATOMIC_ACQUIRE)) {}
-    if (slot->search.active) {
-        slot->busy = 0;
-        slot = NULL;
-    } else {
-        *find_slot(dta, pid) = slot->next;
-    }
-    __atomic_store_n(&locked, 0, __ATOMIC_RELEASE);
-    free(slot);
-    return result;
+    mint_runtime_context *ctx = mint_runtime_current(_base);
+    return cmpt_fgetdta(ctx ? &ctx->base : _base);
 }
 
 long Fsfirst(const char *path, short attributes)
 {
-    return search(path, attributes, 1);
+    mint_runtime_context *ctx = mint_runtime_current(_base);
+    return cmpt_dta_first(ctx ? &ctx->searches : &searches,
+                          cmpt_fgetdta(ctx ? &ctx->base : _base), path, attributes);
 }
 
 long Fsnext(void)
 {
-    return search(NULL, 0, 0);
+    mint_runtime_context *ctx = mint_runtime_current(_base);
+    return cmpt_dta_next(ctx ? &ctx->searches : &searches,
+                         cmpt_fgetdta(ctx ? &ctx->base : _base));
 }
 #endif

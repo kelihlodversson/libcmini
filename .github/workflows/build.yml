@@ -80,3 +80,55 @@ jobs:
           COMMITER_NAME: ${{ github.event.commits[0].author.name }}
           COMMITER_EMAIL: ${{ github.event.commits[0].author.email }}
         run: ./.scripts/deploy.sh
+
+  libcmpt:
+    name: Shared libc and libcmpt (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: M68K, sdk: m68k, prefix: m68k-unknown-ptos-prgelf-, preset: mintelf, kernel: virt-m68k-aspace, image: virt-m68k.elf, packages: qemu-system-misc}
+          - {target: ARM, sdk: arm, prefix: arm-unknown-ptos-elf-, preset: ptos_arm, kernel: virt-arm-aspace, image: virt-arm.elf, packages: qemu-system-arm}
+          - {target: X32, sdk: x86_64, prefix: x86_64-unknown-ptos-elfx32-, preset: ptos_x86_64, kernel: pc-x86_64, image: pc-x86_64.efi, packages: "qemu-system-x86 ovmf"}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: kelihlodversson/pTOS
+          ref: 2efd9f757372361dc95e197556f5d022b6e59860
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          arch: ${{ matrix.sdk }}
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: dosfstools mtools ${{ matrix.packages }}
+      - name: Build pTOS with directory handles and the ELF interpreter
+        run: |
+          make ${{ matrix.kernel }}_defconfig
+          CONFIG_= python3 -m setconfig CONF_WITH_XFS=y CONF_WITH_ELF_SHARED=y CONF_WITH_X86_64_MEMTEST=n
+          make -j2 ${{ matrix.image }} obj/ldso/ld.so
+      - name: Build, install and call the shared library
+        working-directory: candidate
+        env:
+          CROSSPREFIX: ${{ matrix.prefix }}
+        run: |
+          make CROSSPREFIX="$CROSSPREFIX" ${{ matrix.preset }}_defconfig
+          make -j2 CROSSPREFIX="$CROSSPREFIX" ONLY_68K=Y PREFIX="$RUNNER_TEMP/stage" install-include install-libs install-startup
+          sh tests/libcmpt/check.sh "$CROSSPREFIX" "$RUNNER_TEMP/stage" "$RUNNER_TEMP/client.elf"
+          sh tests/libcmpt/boot.sh ${{ matrix.target }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/client.elf" "$RUNNER_TEMP/stage/lib/libcmpt.so"
+          sh tests/libcmpt/boot.sh ${{ matrix.target }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/client.elf.shared" "$RUNNER_TEMP/stage/lib/libcmpt.so" "$RUNNER_TEMP/stage/lib/libc.so"
+      - name: Boot the m68k register-ABI consumer
+        if: matrix.target == 'M68K'
+        working-directory: candidate
+        env:
+          CROSSPREFIX: ${{ matrix.prefix }}
+        run: |
+          multilib=$("${CROSSPREFIX}gcc" -m68020 -mfastcall -print-multi-directory)
+          make -j2 CROSSPREFIX="$CROSSPREFIX" MULTILIBDIRS="$multilib" ARCH_CFLAGS=-mlra PREFIX="$RUNNER_TEMP/stage" install-libs install-startup
+          sh tests/libcmpt/check.sh "$CROSSPREFIX" "$RUNNER_TEMP/stage" "$RUNNER_TEMP/fast.elf" fastcall
+          sh tests/libcmpt/boot.sh M68K "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fast.elf" "$RUNNER_TEMP/stage/lib/libcmptf.so"
+          sh tests/libcmpt/boot.sh M68K "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fast.elf.shared" "$RUNNER_TEMP/stage/lib/libcmptf.so" "$RUNNER_TEMP/stage/lib/libcf.so"

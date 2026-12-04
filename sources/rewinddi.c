@@ -12,6 +12,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <sys/types.h>
+#define __LIBC_DIR_TRAPS 1
 #include <mint/mintbind.h>
 
 #include "lib.h"
@@ -19,7 +20,7 @@
 void rewinddir(DIR *dirp)
 {
     long r;
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     _DTA *olddta;
     if (dirp->status != _DIRHANDLE) {
 

@@ -49,7 +49,7 @@
 | Revision 1.0:
 | original 8088 code from P.S.Housel
 
-#include "libc-symbols.h"
+#include "softfloat-asm.h"
 
 	.text
 	.even
@@ -289,7 +289,12 @@ C_SYMBOL_NAME(__norm_df):
 
 retz:
 	moveq	#Erange,%d0
+#ifdef PTLIBC_SHARED
+	movel Errno@GOTPC(%pc),%a0
+	Emove %d0,%a0@
+#else
 	Emove   %d0,Errno
+#endif
 retzok:
 	moveq	#0,%d0		| return zero value
 	movel	%d0,%d1
@@ -322,13 +327,7 @@ oflow:
 	Emove	%d0,Errno
 #endif	/* ERROR_CHECK */
 
-|	moveml	%pc@(C_SYMBOL_NAME(_infinitydf)),%d0-%d1 | return infinity value
-#ifdef __mcoldfire__
-	movel	C_SYMBOL_NAME(_infinitydf),%d0	| return infinty value
-	movel	C_SYMBOL_NAME(_infinitydf+4),%d1
-#else
-	moveml	C_SYMBOL_NAME(_infinitydf),%d0-%d1 | return infinty value
-#endif
+	load_infinity_df
 	tstw	%d2
 	jpl	1f
 	bset	#31,%d0

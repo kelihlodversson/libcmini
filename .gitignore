@@ -13,3 +13,5 @@ mapfile
 /.config.old
 /defconfig
 /obj/
+
+libcmpt.so

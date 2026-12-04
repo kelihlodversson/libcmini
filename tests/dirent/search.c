@@ -1,6 +1,9 @@
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
+#include <mint/cmpt.h>
+#include <mint/pinfo.h>
 #include <dirent.h>
 #include <errno.h>
 #include <mint/mintbind.h>
@@ -9,16 +12,45 @@ int test_errno;
 __ino_t __inode;
 static _DTA original, *dta = &original;
 static long open_error, opened, closed;
-static int positions[16];
+static int positions[64];
+static const char *expected_dir = ".";
+static int deny_allocation, allocations;
 
+long Malloc(long size)
+{
+    if (deny_allocation) return 0;
+    allocations++;
+    return (long)malloc(size);
+}
+
+long Mfree(void *p)
+{
+    free(p);
+    allocations--;
+    return 0;
+}
+
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
 _DTA *Fgetdta(void) { return dta; }
-void Fsetdta(_DTA *p) { dta = p; }
+void Fsetdta(void *p) { dta = p; }
+#else
+static BASEPAGE bp;
+BASEPAGE *_base = &bp;
+long Pinfo(short op, void *buf, long size)
+{
+    struct pinfo_runtime *info = buf;
+    assert(op == PINFO_RUNTIME_REGISTER && size == sizeof(*info));
+    assert(info->image_base == (uint32_t)(uintptr_t)&bp && info->inherit_bytes > 0);
+    info->override_address = 0;
+    return 0;
+}
+#endif
 
 long Dopendir(const char *p, short mode)
 {
-    assert(!strcmp(p, ".") && (mode == 0 || mode == 1));
+    assert(!strcmp(p, expected_dir) && (mode == 0 || mode == 1));
     if (open_error) return open_error;
-    assert(opened < 15);
+    assert(opened < 63);
     positions[++opened] = 0;
     return opened;
 }
@@ -40,7 +72,7 @@ long Dreaddir(short size, long handle, void *record)
     return 0;
 }
 
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
 static int firsts;
 int Dgetdrv(void) { return 2; }
 long Dgetpath(char *out, short drive)
@@ -55,7 +87,7 @@ long Fsfirst(const char *path, short attr)
     return 0;
 }
 long Fsnext(void) { assert(dta != &original); return -ENMFILES; }
-#else
+#endif
 long Pgetpid(void) { return 77; }
 long Dreadlabel(const char *p, char *out, short n)
 {
@@ -74,10 +106,10 @@ long Dxreaddir(short n, long handle, char *out, XATTR *attr, long *xret)
     *xret = 0;
     return 0;
 }
-#endif
 
 int main(void)
 {
+    Fsetdta(&original);
     DIR *dir = opendir(".");
     struct dirent *e;
     assert(dir && (e = readdir(dir)) && e->d_ino == 0x81234567 &&
@@ -89,7 +121,7 @@ int main(void)
     open_error = -EACCES;
     assert(!opendir(".") && errno == EACCES);
     open_error = -ENOSYS;
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     dir = opendir(".");
     assert(dir && firsts == 1 && Fgetdta() == &original);
     assert(!strcmp(readdir(dir)->d_name, "SHORT.TXT") && !readdir(dir));
@@ -113,6 +145,49 @@ int main(void)
     assert(Fsnext() == -ENMFILES && !memcmp(&saved, &original, sizeof(saved)));
     assert(Fsfirst("NONE.TXT", 0) == -ENOENT && Fsnext() == -ENMFILES);
 #endif
+    {
+        BASEPAGE a = {0}, b = {0};
+        _DTA one = {0}, two = {0};
+        mint_dos_search first = {0}, second = {0};
+        char directory[137], path[144];
+        open_error = 0;
+        cmpt_fsetdta(&a, &one);
+        cmpt_fsetdta(&b, &two);
+        assert(cmpt_fgetdta(&a) == &one && cmpt_fgetdta(&b) == &two);
+        assert(Fgetdta() == &original);
+        assert(!cmpt_fsfirst(&first, cmpt_fgetdta(&a), "*.TXT", 0));
+        assert(!cmpt_fsfirst(&second, cmpt_fgetdta(&b), "*.TXT", 0));
+        assert(!cmpt_fsnext(&first, &one));
+        assert(!strcmp(one.dta_name, "TWO.TXT") && !strcmp(two.dta_name, "ONE.TXT"));
+        assert(cmpt_fsnext(&first, &one) == -ENMFILES);
+        cmpt_fsetdta(&a, NULL);
+        assert(!cmpt_fgetdta(&a) && cmpt_fgetdta(&b) == &two);
+        assert(!cmpt_search_close(&second) && !cmpt_search_close(&second));
+        memset(path, 'x', 135);
+        strcpy(path + 135, "/ONE.TXT");
+        deny_allocation = 1;
+        assert(cmpt_fsfirst(&first, &one, path, 0) == -ENOMEM);
+        deny_allocation = 0;
+        path[136] = 0;
+        strcpy(directory, path);
+        expected_dir = directory;
+        strcpy(path + 136, "ONE.TXT");
+        assert(!cmpt_fsfirst(&first, &one, path, 0));
+        expected_dir = ".";
+        assert(!allocations && !first.active);
+    }
+    {
+        cmpt_search_set set = {0};
+        _DTA buffers[9];
+        int i;
+        for (i = 0; i < 8; i++)
+            assert(!cmpt_dta_first(&set, &buffers[i], "*.TXT", 0));
+        assert(!cmpt_dta_next(&set, &buffers[0]));
+        assert(!cmpt_dta_first(&set, &buffers[8], "*.TXT", 0));
+        assert(cmpt_dta_next(&set, &buffers[1]) == -ENMFILES);
+        for (i = 0; i < 9; i++)
+            while (!cmpt_dta_next(&set, &buffers[i])) {}
+    }
     assert(opened == closed);
     return 0;
 }

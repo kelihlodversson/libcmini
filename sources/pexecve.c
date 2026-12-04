@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <process.h>
 #include <mint/osbind.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,7 @@
 #define GEMDOS_EIMBA (-40L)
 #define GEMDOS_ERANGE (-64L)
 
-#if defined(__m68k__)
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
 #define LEGACY_ENV_MAX 32766U
 #define VECTOR_ENTRIES_MAX 1024U
 
@@ -141,16 +142,27 @@ long Pexecve(short mode, const char *path, char *const argv[], char *const envp[
     if (!path || !argv || !envp)
         return GEMDOS_EIMBA;
     result = trap_1_wwlll(PEXECVE_NATIVE, mode, (long)path, (long)argv, (long)envp);
-#if defined(__m68k__)
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     if (result == GEMDOS_EINVFN)
         return legacy_exec(mode, path, argv, envp);
 #endif
     return result;
 }
 
-int execve(const char *path, char *const argv[], char *const envp[])
+int spawnve(int mode, const char *path, char *const argv[], char *const envp[])
 {
-    long result = Pexecve(200, path, argv, envp);
+    long result;
+    short exec_mode;
+
+    switch (mode) {
+    case P_WAIT: exec_mode = 0; break;
+    case P_NOWAIT: exec_mode = 100; break;
+    case P_OVERLAY: exec_mode = 200; break;
+    default: errno = EINVAL; return -1;
+    }
+    result = Pexecve(exec_mode, path, argv, envp);
+    if (result >= 0 && mode != P_OVERLAY)
+        return (int)result;
 
     /* Old GEMDOS ERANGE differs from the libc errno namespace. */
     switch (result) {
@@ -161,4 +173,9 @@ int execve(const char *path, char *const argv[], char *const envp[])
     default: errno = result < 0 ? (int)-result : ENOSYS; break;
     }
     return -1;
+}
+
+int execve(const char *path, char *const argv[], char *const envp[])
+{
+    return spawnve(P_OVERLAY, path, argv, envp);
 }

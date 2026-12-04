@@ -10,7 +10,12 @@
 # include <mint/osbind.h>
 #endif
 
+#include <mint/pinfo.h>
+
 __BEGIN_DECLS
+
+#define Pinfo(op,buf,size) \
+    ((long)trap_1_wwll(GEMDOS_PINFO,(short)(op),(long)(buf),(long)(size)))
 
 /* pTOS managed PROCESS-group exit. Older kernels return EINVFN/EINVAL.
  * Keep raw Pterm unchanged: it can be a THREAD-only operation. */
@@ -145,7 +150,7 @@ typedef struct xattr
 		trap_1_w(0x11b)
 #define Pwait3(flag, rusage)					\
 		trap_1_wwl(0x11c, (short)(flag), (long)(rusage))
-#if defined(__m68k__)
+#if defined(__m68k__) && !defined(__ptos__)
 #define Fselect(time, rfd, wfd, xfd)				\
 		(int)trap_1_wwlll(0x11d, (unsigned short)(time), (long)(rfd), \
 				(long)(wfd), (long)(xfd))
@@ -309,7 +314,7 @@ int Fselect(unsigned short timeout, void *read_mask, void *write_mask, void *exc
 		trap_1_www(0x158, (short)(which), (short)(who))
 #define Psetpriority(which, who, prio) \
 		trap_1_wwww(0x159, (short)(which), (short)(who), (short)(prio))
-#if defined(__m68k__)
+#if defined(__m68k__) && !defined(__ptos__)
 #define Fpoll(fds, nfds, timeout) \
 		trap_1_wlll(0x15a,(long)(fds),(long)(nfds),(long)(timeout))
 #else

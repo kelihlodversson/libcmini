@@ -1,4 +1,4 @@
-#include "libc-symbols.h"
+#include "softfloat-asm.h"
 
 #if !defined (__M68881__) && !defined (sfp004)
 #
@@ -106,7 +106,7 @@ nonzero:
 	moveml	%d2-%d7,%sp@-	| ... need to copy with -mshort)
 #endif
 	moveml	%a1@,%d4-%d5
-	jmp	C_SYMBOL_NAME(__norm_df)	| normalize result
+	tail_norm_df	| normalize result
 L0:				| norm_df does not affect a0 or a1
 |				| but it pops d2-d7
 	moveml	%d0-%d1,%a1@

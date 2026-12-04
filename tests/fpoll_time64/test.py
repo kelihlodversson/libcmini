@@ -9,7 +9,9 @@ root = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory() as directory:
     build = Path(directory)
     (build / "mint").mkdir()
-    (build / "mint/ostruct.h").touch()
+    (build / "mint/ostruct.h").write_text(
+        "#include <mint/basepage.h>\n#define __CDECL\ntypedef struct _dta _DTA;\n"
+    )
     for arch in ("arm", "x86_64", "m68k"):
         headers = build / "mint/arch" / arch
         headers.mkdir(parents=True)
@@ -21,7 +23,8 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run(
             [*shlex.split(os.getenv("HOSTCC", "cc")), "-Wall", "-Wextra", "-Werror",
              "-I", directory, "-idirafter", root / "include", f"-D__{arch}__",
-             root / "sources/fpoll_time64.c", root / "tests/fpoll_time64/test.c",
+             root / "sources/fpoll_time64.c", root / "sources/fpoll.c",
+             root / "sources/cmpt_poll.c", root / "tests/fpoll_time64/test.c",
              "-o", program],
             check=True,
         )

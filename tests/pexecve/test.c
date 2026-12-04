@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <errno.h>
+#include <process.h>
 #include <mint/osbind.h>
 #include <string.h>
 
@@ -138,7 +139,7 @@ int main(void)
     assert(Pexecve(0, path, argv, envp) == -33 && !legacy_calls);
     native_result = -32;
     expected_mode = 100;
-#ifdef __m68k__
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
     assert(Pexecve(100, path, argv, envp) == 67 && legacy_calls == 1);
     envp[1] = "";
     assert(Pexecve(100, path, argv, envp) == -64 && legacy_calls == 1);
@@ -148,6 +149,17 @@ int main(void)
 #else
     assert(Pexecve(100, path, argv, envp) == -32 && !legacy_calls);
 #endif
+    expected_mode = 100;
+#if defined(__m68k__) && !defined(PTLIBC_SHARED)
+    assert(spawnve(P_NOWAIT, path, argv, envp) == 67 && legacy_calls == 3);
+#else
+    assert(spawnve(P_NOWAIT, path, argv, envp) == -1 && errno == ENOSYS && !legacy_calls);
+#endif
+    native_result = 72;
+    assert(spawnve(P_NOWAIT, path, argv, envp) == 72);
+    expected_mode = 0;
+    assert(spawnve(P_WAIT, path, argv, envp) == 72);
+    assert(spawnve(-1, path, argv, envp) == -1 && errno == EINVAL);
     expected_mode = 200;
     native_result = -64;
     assert(pt_libc_execve(path, argv, envp) == -1 && errno == ERANGE);

@@ -10,6 +10,9 @@
 #include <string.h>
 #include <unistd.h>
 #include <mint/mintbind.h>
+#ifdef __ptos__
+#include <mint/runtime_context.h>
+#endif
 #include "lib.h"
 
 extern long _stksize;
@@ -65,6 +68,10 @@ void _acc_main(void) {
 
 	/* local variables must not be accessed after this point,
 	   because we just changed the stack */
+#endif
+
+#ifdef __ptos__
+	(void)mint_runtime_current(_base);
 #endif
 
 	/* this is an accessory */

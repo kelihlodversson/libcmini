@@ -20,7 +20,7 @@ typedef struct basep {
     long	p_dlen;		/* length of data segment */
     char	*p_bbase;	/* base of BSS segment */
     long	p_blen;		/* length of BSS segment */
-    char	*p_dta;		/* (UNOFFICIAL, DON'T USE) */
+    char	*p_dta;		/* guest DTA selection for userspace compatibility */
     struct basep *p_parent;	/* pointer to parent's basepage */
     char	*p_reserved;	/* reserved for future use */
     char	*p_env;		/* pointer to environment string */

@@ -4,8 +4,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <mint/mintbind.h>
-#include "lib.h"
+#include <mint/runtime_context.h>
+#include "elfcrt.h"
 
 #define AT_BASE 7
 #define AT_EXECFN 31
@@ -13,7 +13,6 @@
 #define AT_PTOS_ENTRY_TYPE 0x5006
 #define PTOS_ENTRY_ACCESSORY 1
 
-extern int main(int, char **, char **);
 extern long _stksize;
 const char *__libc_execfn;
 static int startup_ready;
@@ -59,6 +58,8 @@ void __CDECL __libc_elf_publish_vectors(uint32_t argc, char **argv, char **envp)
     }
     if (i == 32 || !_base || entry_type > PTOS_ENTRY_ACCESSORY)
         no_startup();
+    _base->p_dta = _base->p_cmdlin;
+    (void)mint_runtime_bind(_base);
     startup_entry_type = entry_type;
     _app = entry_type != PTOS_ENTRY_ACCESSORY;
     __libc_argc = argc;
@@ -77,10 +78,7 @@ void __CDECL __libc_elf_publish_vectors(uint32_t argc, char **argv, char **envp)
     startup_ready = 1;
 }
 
-void __CDECL __libc_start_elf(const uint32_t *stack, ExitFn finalizer)
-    __attribute__((noreturn));
-
-void __CDECL __libc_start_elf(const uint32_t *stack, ExitFn finalizer)
+void __CDECL __libc_start_main(const uint32_t *stack, ExitFn finalizer, LibcMain application)
 {
     uint32_t argc = *stack++;
     char **argv = (char **)stack;
@@ -96,10 +94,10 @@ void __CDECL __libc_start_elf(const uint32_t *stack, ExitFn finalizer)
             no_startup();
         __libc_rtld_fini = finalizer;
     }
-#ifdef __GCC_HAVE_INITFINI_ARRAY_SUPPORT
+#if defined(__GCC_HAVE_INITFINI_ARRAY_SUPPORT) && !defined(PTLIBC_SHARED)
     else
         __main();
 #endif
-    exit(main(argc, argv, environ));
+    exit(application(argc, argv, environ));
 }
 #endif
